@@ -3,9 +3,9 @@
 https://chat.deepseek.com/share/sii80nt73tjgbjggzo
 """
 
-from pywfn.datas.btrans import DMAT
-from pywfn.base import Mole
 import numpy as np
+from pywfn.base import Mole
+from pywfn.datas.btrans import DMAT
 
 path=r"C:\Users\11032\Desktop\gfile\pywfn\C6H6.out"
 

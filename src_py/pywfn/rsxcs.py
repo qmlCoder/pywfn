@@ -58,6 +58,7 @@ class XcFunc:
     PBE = _core.rsxcs.XcFunc.PBE  # type: ignore # PBE（GGA）
     PBE0 = _core.rsxcs.XcFunc.PBE0  # type: ignore # PBE0（杂化）
     B3LYP = _core.rsxcs.XcFunc.B3LYP  # type: ignore # B3LYP（杂化）
+    HF = _core.rsxcs.XcFunc.HF  # type: ignore # Hartree-Fock（仅精确交换）
 
     ALL = _core.rsxcs.XcFunc.ALL  # type: ignore # 所有内置泛函
 
@@ -84,6 +85,74 @@ class XcFunc:
             _core.rsxcs.XcFunc: 对应的泛函对象
         """
         return _core.rsxcs.XcFunc.External(id)  # type: ignore
+
+    @staticmethod
+    def describe(func: "_core.rsxcs.XcFunc") -> str:
+        """泛函的简要说明
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            str: 说明文本
+        """
+        return func.describe()
+
+    @staticmethod
+    def is_hf(func: "_core.rsxcs.XcFunc") -> bool:
+        """是否为 Hartree-Fock（只有精确交换，无 DFT 分量）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            bool: 是 HF 时返回 True
+        """
+        return func.is_hf()
+
+
+def _resolve(func: object) -> "_core.rsxcs.XcFunc":
+    """把泛函名称或泛函对象统一成底层 `XcFunc` 对象"""
+    if isinstance(func, str):
+        core = _core.rsxcs.XcFunc.from_name(func)  # type: ignore
+        if core is None:
+            raise ValueError(f"未知泛函: {func}")
+        return core
+    return func  # type: ignore[return-value]
+
+
+class ExternalFunc:
+    """外部注册的泛函描述
+
+    Args:
+        core: 底层 `_core.rsxcs.ExternalFunc` 对象
+    """
+
+    def __init__(self, core: "_core.rsxcs.ExternalFunc") -> None:  # type: ignore
+        self.core = core
+
+    @property
+    def name(self) -> str:
+        """泛函名称"""
+        return self.core.name
+
+    @property
+    def family(self) -> str:
+        """泛函所属族"""
+        return self.core.family
+
+    @property
+    def kind(self) -> str:
+        """泛函类型"""
+        return self.core.kind
+
+    @property
+    def description(self) -> str:
+        """泛函说明"""
+        return self.core.description
+
+    def __repr__(self) -> str:
+        return self.core.__repr__()
 
 
 class RksEval:
@@ -311,3 +380,12 @@ def supported_names() -> list[str]:
         list[str]: 泛函名称列表，可直接传给 `XcFunc.from_name`
     """
     return _core.rsxcs.supported_names()  # type: ignore
+
+
+def external_funcs() -> list[ExternalFunc]:
+    """返回所有外部注册的泛函描述
+
+    Returns:
+        list[ExternalFunc]: 外部泛函描述列表
+    """
+    return [ExternalFunc(core) for core in _core.rsxcs.external_funcs()]  # type: ignore

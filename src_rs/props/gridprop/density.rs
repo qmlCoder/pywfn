@@ -4,7 +4,7 @@ use crate::props::gridprop::vals2numpy;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArray3, PyArrayMethods};
 use pyo3::{prelude::*, BoundObject};
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use rswfn;
+use rswfn_api;
 
 #[pyclass]
 pub struct Calculator {
@@ -12,9 +12,9 @@ pub struct Calculator {
 }
 
 impl Calculator {
-    /// 创建底层的 `rswfn::props::gridprop::density::Calculator` 实例。
-    fn caler(&self) -> rswfn::props::gridprop::density::Calculator<'_> {
-        rswfn::props::gridprop::density::Calculator::new(&self.mole.core)
+    /// 创建底层的 `rswfn_api::props::gridprop::density::Calculator` 实例。
+    fn caler(&self) -> rswfn_api::props::gridprop::density::Calculator<'_> {
+        rswfn_api::props::gridprop::density::Calculator::new(&self.mole.core)
     }
 }
 
@@ -100,7 +100,7 @@ impl Calculator {
         let caler = self.caler();
         let ngrid = grids.len();
         let nato = self.mole.basis().atos().len("raw");
-        let mut vals = vec![vec![rswfn::props::gridprop::GridVals::non(); ngrid]; nato];
+        let mut vals = vec![vec![rswfn_api::props::gridprop::GridVals::non(); ngrid]; nato];
         for (g, grid) in grids.iter().enumerate() {
             let ato_vals = caler.ato_rho(grid, level);
             for (a, ato_val) in ato_vals.into_iter().enumerate() {
@@ -399,7 +399,7 @@ pub fn mol_rho_dm(
     level: usize,
 ) -> (f64, [f64; 3], [[f64; 3]; 3]) {
     let dmat_car = dmat_car.readonly().as_array().to_owned();
-    rswfn::props::gridprop::density::mol_rho_dm(
+    rswfn_api::props::gridprop::density::mol_rho_dm(
         &ato_atms, &dmat_car, &ato_wfn0, &ato_wfn1, &ato_wfn2, &atms, level,
     )
 }

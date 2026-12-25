@@ -1,6 +1,6 @@
 use pyo3::prelude::*;
 
-use rswfn;
+use rswfn_api;
 
 use numpy::{IntoPyArray, PyArray2};
 
@@ -16,8 +16,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::moleprop::population::Calculator<'_> {
-        rswfn::props::moleprop::population::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::moleprop::population::Calculator<'_> {
+        rswfn_api::props::moleprop::population::Calculator::new(&self.mole.core)
     }
 }
 

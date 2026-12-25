@@ -2,7 +2,7 @@
 
 use numpy::{IntoPyArray, PyArray4, PyReadonlyArray4};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::Vec3;
 
@@ -27,11 +27,11 @@ pub struct Cube {
 
 impl Cube {
     /// 按对角点重建 rswfn 的立方体对象
-    pub fn core(&self) -> rswfn::maths::march::Cube {
-        rswfn::maths::march::Cube::new(self.p0, self.p1)
+    pub fn core(&self) -> rswfn_api::maths::march::Cube {
+        rswfn_api::maths::march::Cube::new(self.p0, self.p1)
     }
 
-    pub fn wrap(core: rswfn::maths::march::Cube) -> Self {
+    pub fn wrap(core: rswfn_api::maths::march::Cube) -> Self {
         let p0 = core.p0();
         let p1 = core.p1();
         Self {
@@ -149,7 +149,7 @@ pub fn extract_region(
                 None => (vec![], vec![]),
             }
         };
-        rswfn::maths::march::extract_region(
+        rswfn_api::maths::march::extract_region(
             &f,
             cube.core(),
             isov,
@@ -172,7 +172,7 @@ pub fn extract_region(
 /// 返回 (展平后的顶点, 展平后的面片)
 #[pyfunction]
 pub fn flatten(verts: Vec<[f64; 3]>, faces: Vec<[usize; 3]>) -> (Vec<f64>, Vec<usize>) {
-    rswfn::maths::march::flatten(&verts, &faces)
+    rswfn_api::maths::march::flatten(&verts, &faces)
 }
 
 /// 把格点和数值整理成四维体素数组
@@ -192,7 +192,7 @@ pub fn grids2voxel(
     grids: Vec<[f64; 3]>,
     values: Vec<f64>,
 ) -> Py<PyArray4<f64>> {
-    rswfn::maths::march::grids2voxel(&shape, &grids, &values)
+    rswfn_api::maths::march::grids2voxel(&shape, &grids, &values)
         .into_pyarray(py)
         .unbind()
 }
@@ -206,7 +206,7 @@ pub fn grids2voxel(
 /// 返回 (去重后的顶点, 三角面片)
 #[pyfunction]
 pub fn merge_verts(old_verts: Vec<[f64; 3]>) -> (Vec<[f64; 3]>, Vec<[usize; 3]>) {
-    rswfn::maths::march::merge_verts(&old_verts)
+    rswfn_api::maths::march::merge_verts(&old_verts)
 }
 
 /// 平滑等值面顶点
@@ -230,7 +230,7 @@ pub fn smooth_isosurface(
     iterations: usize,
 ) -> Vec<[f64; 3]> {
     let f = wrap_func(func);
-    py.detach(move || rswfn::maths::march::smooth_isosurface(&verts, &types, isov, &f, iterations))
+    py.detach(move || rswfn_api::maths::march::smooth_isosurface(&verts, &types, isov, &f, iterations))
 }
 
 /// 把顶点吸附到等值面上
@@ -255,7 +255,7 @@ pub fn snap_to_isosurface(
 ) -> Vec<[f64; 3]> {
     let f = wrap_func(func);
     py.detach(move || {
-        rswfn::maths::march::snap_to_isosurface(&mut verts, &types, isov, &f, h);
+        rswfn_api::maths::march::snap_to_isosurface(&mut verts, &types, isov, &f, h);
         verts
     })
 }
@@ -277,7 +277,7 @@ pub fn value_merge(
     nverts: Vec<[f64; 3]>,
     nfaces: Vec<[usize; 3]>,
 ) -> (Vec<[f64; 3]>, Vec<[usize; 3]>, Vec<isize>) {
-    rswfn::maths::march::value_merge(&pverts, &pfaces, &nverts, &nfaces)
+    rswfn_api::maths::march::value_merge(&pverts, &pfaces, &nverts, &nfaces)
 }
 
 /// 从体素数组中提取所有包含等值面的立方体
@@ -291,7 +291,7 @@ pub fn value_merge(
 #[pyfunction]
 pub fn voxel2cubes(voxel: PyReadonlyArray4<f64>, isov: f64) -> Vec<Cube> {
     let voxel = voxel.as_array().to_owned();
-    rswfn::maths::march::voxel2cubes(&voxel, isov)
+    rswfn_api::maths::march::voxel2cubes(&voxel, isov)
         .into_iter()
         .map(Cube::wrap)
         .collect()
@@ -301,12 +301,12 @@ pub mod mc {
     use super::{wrap_func, Cube};
     use numpy::PyReadonlyArray4;
     use pyo3::prelude::*;
-    use rswfn;
+    use rswfn_api;
 
     /// Marching Cubes 的三角形连接表
     #[pyfunction]
     fn MARCH() -> Vec<Vec<i8>> {
-        rswfn::maths::march::mc::MARCH.iter().map(|row| row.to_vec()).collect()
+        rswfn_api::maths::march::mc::MARCH.iter().map(|row| row.to_vec()).collect()
     }
 
     /// 使用 Marching Cubes 算法提取等值面
@@ -326,7 +326,7 @@ pub mod mc {
         values: Vec<f64>,
         isov: f64,
     ) -> (Vec<[f64; 3]>, Vec<isize>) {
-        rswfn::maths::march::mc::march_cube_v1(&shape, &grids, &values, isov)
+        rswfn_api::maths::march::mc::march_cube_v1(&shape, &grids, &values, isov)
     }
 
     /// 使用 Marching Cubes 算法提取等值面（直接给定函数）
@@ -354,7 +354,7 @@ pub mod mc {
     ) -> (Vec<[f64; 3]>, Vec<isize>) {
         let f = wrap_func(func);
         py.detach(move || {
-            rswfn::maths::march::mc::march_cube_v2(f, cube.core(), isov, step, xyzs.as_ref(), limit)
+            rswfn_api::maths::march::mc::march_cube_v2(f, cube.core(), isov, step, xyzs.as_ref(), limit)
         })
     }
 
@@ -372,7 +372,7 @@ pub mod mc {
         isov: f64,
     ) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
         let voxel = voxel.as_array().to_owned();
-        rswfn::maths::march::mc::voxel2verts(&voxel, isov)
+        rswfn_api::maths::march::mc::voxel2verts(&voxel, isov)
     }
 
     pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -388,7 +388,7 @@ pub mod mc {
 pub mod mt {
     use super::{wrap_func, Cube};
     use pyo3::prelude::*;
-    use rswfn;
+    use rswfn_api;
 
     /// 使用 Marching Tetrahedra 算法提取等值面
     ///
@@ -407,7 +407,7 @@ pub mod mt {
         values: Vec<f64>,
         isov: f64,
     ) -> (Vec<[f64; 3]>, Vec<isize>) {
-        rswfn::maths::march::mt::march_tetra_v1(&shape, &grids, &values, isov)
+        rswfn_api::maths::march::mt::march_tetra_v1(&shape, &grids, &values, isov)
     }
 
     /// 使用 Marching Tetrahedra 算法提取等值面（直接给定函数）
@@ -435,7 +435,7 @@ pub mod mt {
     ) -> (Vec<[f64; 3]>, Vec<isize>) {
         let f = wrap_func(func);
         py.detach(move || {
-            rswfn::maths::march::mt::march_tetra_v2(f, cube.core(), isov, step, xyzs.as_ref(), limit)
+            rswfn_api::maths::march::mt::march_tetra_v2(f, cube.core(), isov, step, xyzs.as_ref(), limit)
         })
     }
 
@@ -449,7 +449,7 @@ pub mod mt {
 
 pub mod sn {
     use pyo3::prelude::*;
-    use rswfn;
+    use rswfn_api;
 
     /// 使用 Surface Nets 算法提取等值面
     ///
@@ -468,7 +468,7 @@ pub mod sn {
         values: Vec<f64>,
         isov: f64,
     ) -> (Vec<[f64; 3]>, Vec<isize>) {
-        rswfn::maths::march::sn::surface_nets_v1(&shape, &grids, &values, isov)
+        rswfn_api::maths::march::sn::surface_nets_v1(&shape, &grids, &values, isov)
     }
 
     pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -504,6 +504,6 @@ pub fn march_cube_v1(
     values: Vec<f64>,
     isov: f64,
 ) -> (Vec<[f64; 3]>, Vec<isize>) {
-    rswfn::maths::march::mc::march_cube_v1(&shape, &grids, &values, isov)
+    rswfn_api::maths::march::mc::march_cube_v1(&shape, &grids, &values, isov)
 }
 

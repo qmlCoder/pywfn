@@ -1,14 +1,14 @@
 use pyo3::prelude::*;
 
 use numpy::{IntoPyArray, PyArray2, PyArrayMethods, PyReadonlyArray2};
-use rswfn;
+use rswfn_api;
 
 use crate::{base::Mole, utils};
 
 #[derive(Clone)]
 #[pyclass(from_py_object)]
 pub struct Coefs {
-    pub core: rswfn::base::Coefs,
+    pub core: rswfn_api::base::Coefs,
 }
 
 #[pymethods]
@@ -33,7 +33,7 @@ impl Coefs {
     ) -> Self {
         let cmat = cmat.readonly().as_array().to_owned();
         Self {
-            core: rswfn::base::Coefs::new(
+            core: rswfn_api::base::Coefs::new(
                 ato_atms, ato_shls, ato_syms, obt_engs, obt_occs, cmat,
             ),
         }
@@ -59,7 +59,7 @@ impl Coefs {
     ) -> Self {
         let cmat = cmat.readonly().as_array().to_owned();
         Self {
-            core: rswfn::base::Coefs::new_ref(
+            core: rswfn_api::base::Coefs::new_ref(
                 &ato_atms, &ato_shls, &ato_syms, &obt_engs, &obt_occs, &cmat,
             ),
         }

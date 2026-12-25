@@ -67,27 +67,20 @@ class RsInt:
         """
         return self.core.mat1e(cals, form)
 
-    def mat1e_sph(self, car_mat: np.ndarray) -> np.ndarray:
-        """把笛卡尔基下的单电子积分矩阵变换到球谐基
+    def mat1e_atms(
+        self, atms: list[int], cals: list[int], form: str
+    ) -> list[np.ndarray]:
+        """在指定原子集合上同时计算三个单电子积分矩阵
 
         Args:
-            car_mat: 笛卡尔基下的积分矩阵
+            atms: 原子索引列表
+            cals: 指定需要计算的矩阵，[calc_s, calc_t, calc_v]
+            form: 积分格式，"raw"、"sph" 或 "car"
 
         Returns:
-            np.ndarray: 球谐基下的积分矩阵
+            list[np.ndarray]: 三个二维数组 [S, T, V]
         """
-        return self.core.mat1e_sph(car_mat)
-
-    def mat1e_raw(self, car_mat: np.ndarray) -> np.ndarray:
-        """把积分矩阵变换回未归一化的原始基
-
-        Args:
-            car_mat: 笛卡尔基下的积分矩阵
-
-        Returns:
-            np.ndarray: 原始基下的积分矩阵
-        """
-        return self.core.mat1e_raw(car_mat)
+        return self.core.mat1e_atms(atms, cals, form)
 
     def mat1e_lcs(self, stms: dict[int, Stm], cals: list[int]) -> list[np.ndarray]:
         """计算局部坐标系下的单电子积分矩阵
@@ -195,16 +188,15 @@ class Engine:
     分块数、内存占用等信息。
     """
 
-    def __init__(self, mole: Mole, form: str, screen: float, max_mem: int) -> None:
+    def __init__(self, mole: Mole, screen: float, max_mem: int) -> None:
         """创建双电子积分引擎
 
         Args:
             mole: 分子对象
-            form: 基函数形式，"sph" 或 "car"
             screen: 积分预筛阈值
             max_mem: 允许使用的最大内存（字节）
         """
-        self.core = _core.rsint.Engine(mole.core, form, screen, max_mem)  # type: ignore
+        self.core = _core.rsint.Engine(mole.core, screen, max_mem)  # type: ignore
 
     @property
     def mole(self) -> Mole:
@@ -214,15 +206,6 @@ class Engine:
     @mole.setter
     def mole(self, mole: Mole) -> None:
         self.core.mole = mole.core
-
-    @property
-    def form(self) -> str:
-        """基函数形式，"sph" 或 "car" """
-        return self.core.form
-
-    @form.setter
-    def form(self, form: str) -> None:
-        self.core.form = form
 
     @property
     def screen(self) -> float:

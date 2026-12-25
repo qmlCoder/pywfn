@@ -32,18 +32,21 @@ class Calculator:
         """
         return self.core.pi_pocv()
 
-    def mocv(self, stms: dict[int, "Stm"], atos: list[int]) -> np.ndarray:
+    def mocv(
+        self, stms: dict[int, "Stm"], atos: list[int], keep_other: bool = False
+    ) -> np.ndarray:
         """使用MOCV方法分解轨道系数矩阵
 
         Args:
             stms: 原子局部坐标系字典
             atos: 原子轨道索引
+            keep_other: 是否保留未选中的其他轨道
 
         Returns:
             np.ndarray: 分解后的系数矩阵
         """
         stms = {atm: stm.core for atm, stm in stms.items()}
-        return self.core.mocv(stms, atos)
+        return self.core.mocv(stms, atos, keep_other)
 
     def pi_mocv(
         self, dest: str = "PiProperty"

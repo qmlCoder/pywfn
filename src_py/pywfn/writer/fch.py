@@ -65,6 +65,15 @@ class FchWriter:
         self.core.energy = energy
 
     @property
+    def route(self) -> str | None:
+        """高斯任务路由行（# 行）"""
+        return self.core.route
+
+    @route.setter
+    def route(self, route: str | None) -> None:
+        self.core.route = route
+
+    @property
     def atoms(self) -> Atoms:
         """原子集合"""
         return Atoms(self.core.atoms, self._mole())

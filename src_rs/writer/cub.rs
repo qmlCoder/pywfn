@@ -1,11 +1,11 @@
 use crate::base::Mole;
 use pyo3::prelude::*;
-use rswfn;
-use rswfn::writer::Writer;
+use rswfn_api;
+use rswfn_api::writer::Writer;
 
 #[pyclass]
 pub struct CubWriter {
-    core: rswfn::writer::CubWriter,
+    core: rswfn_api::writer::CubWriter,
 }
 
 #[pymethods]
@@ -17,7 +17,7 @@ impl CubWriter {
     #[new]
     pub fn new() -> PyResult<Self> {
         let writer = Self {
-            core: rswfn::writer::CubWriter::new(),
+            core: rswfn_api::writer::CubWriter::new(),
         };
         Ok(writer)
     }

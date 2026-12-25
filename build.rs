@@ -28,7 +28,7 @@ fn rswfn_version() -> Option<String> {
                 version = Some(rest.trim().trim_matches('"').to_string());
             }
         }
-        if name.as_deref() == Some("rswfn") {
+        if matches!(name.as_deref(), Some("rswfn-api") | Some("rswfn")) {
             return version;
         }
     }

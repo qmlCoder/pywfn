@@ -1,14 +1,14 @@
 #![allow(non_snake_case)]
 
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct InpReader {
-    core: rswfn::reader::InpReader,
+    core: rswfn_api::reader::InpReader,
 }
 
 #[pymethods]
@@ -23,7 +23,7 @@ impl InpReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::InpReader::new(&path),
+            core: rswfn_api::reader::InpReader::new(&path),
         };
         Ok(reader)
     }

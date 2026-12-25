@@ -2,12 +2,12 @@ use crate::base::{Atoms, Basis, Coefs};
 use numpy::PyArrayMethods;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 #[derive(Clone)]
 #[pyclass(from_py_object)]
 pub struct Mole {
-    pub core: rswfn::base::Mole,
+    pub core: rswfn_api::base::Mole,
 }
 
 #[pymethods]
@@ -21,7 +21,7 @@ impl Mole {
     #[new]
     pub fn new(path: String) -> PyResult<Mole> {
         let mole = Mole {
-            core: rswfn::base::Mole::from_file(&path),
+            core: rswfn_api::base::Mole::from_file(&path),
         };
         Ok(mole)
     }
@@ -172,6 +172,11 @@ impl Mole {
         self.core.is_line()
     }
 
+    /// 芯层 p 壳层掩码：每个 p 壳层是否为芯层 p
+    pub fn core_p_shell_mask(&self) -> Vec<bool> {
+        self.core.core_p_shell_mask()
+    }
+
     /// 由原子、基组、轨道系数创建分子
     ///
     /// **参数**
@@ -182,7 +187,7 @@ impl Mole {
     #[pyo3(signature = (atoms, basis=None, coefs=None))]
     pub fn build(atoms: Atoms, basis: Option<Basis>, coefs: Option<Coefs>) -> Self {
         Self {
-            core: rswfn::base::Mole::new(atoms.core, basis.map(|b| b.core), coefs.map(|c| c.core)),
+            core: rswfn_api::base::Mole::new(atoms.core, basis.map(|b| b.core), coefs.map(|c| c.core)),
         }
     }
 }

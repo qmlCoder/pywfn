@@ -1,7 +1,7 @@
 use crate::base::{Mole, Stm};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use rswfn::{self, base::Vec3};
+use rswfn_api::{self, base::Vec3};
 use std::collections::HashMap;
 
 #[pyclass]
@@ -11,8 +11,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::atomprop::activity::Calculator<'_> {
-        rswfn::props::atomprop::activity::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::atomprop::activity::Calculator<'_> {
+        rswfn_api::props::atomprop::activity::Calculator::new(&self.mole.core)
     }
 }
 
@@ -123,7 +123,7 @@ impl Calculator {
 /// 返回 [价电子数, 有效核电荷] 两个值
 #[pyfunction]
 pub fn element_valence(crg: usize) -> [f64; 2] {
-    rswfn::props::atomprop::activity::element_valence(crg)
+    rswfn_api::props::atomprop::activity::element_valence(crg)
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -1,7 +1,7 @@
 use crate::base::Mole;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 芳香性计算器
 ///
@@ -13,8 +13,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::moleprop::aromacity::Calculator<'_> {
-        rswfn::props::moleprop::aromacity::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::moleprop::aromacity::Calculator<'_> {
+        rswfn_api::props::moleprop::aromacity::Calculator::new(&self.mole.core)
     }
 }
 
@@ -37,12 +37,13 @@ impl Calculator {
     /// # 参数
     /// * `rings` - 可选，指定要计算的环列表，每个环由原子索引列表表示。
     ///             如果为 `None`，则自动检测所有环。
+    /// * `method` - 轨道改造方法，"pocv" 或 "mocv"
     ///
     /// # 返回
     /// * `Vec<f64>` - 每个环对应的芳香性指数值列表。
-    pub fn PISD(&self, rings: Option<Vec<Vec<usize>>>) -> PyResult<Vec<f64>> {
+    pub fn PISD(&self, rings: Option<Vec<Vec<usize>>>, method: String) -> PyResult<Vec<f64>> {
         self.caler()
-            .PISD(rings.as_ref())
+            .PISD(rings.as_ref(), &method)
             .map_err(|e| PyRuntimeError::new_err(format!("{e}")))
     }
 }

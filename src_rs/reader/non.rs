@@ -1,14 +1,14 @@
 #![allow(non_snake_case)]
 
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::Atoms;
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct NonReader {
-    core: rswfn::reader::NonReader,
+    core: rswfn_api::reader::NonReader,
 }
 
 #[pymethods]
@@ -23,7 +23,7 @@ impl NonReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let result = Self {
-            core: rswfn::reader::NonReader::new(&path),
+            core: rswfn_api::reader::NonReader::new(&path),
         };
         Ok(result)
     }

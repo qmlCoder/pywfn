@@ -1,5 +1,5 @@
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 获取 HMO（Hückel 分子轨道）积分参数
 ///
@@ -13,7 +13,7 @@ use rswfn;
 /// 返回 59 组参数，每组 4 个值
 #[pyfunction]
 fn get_paras(Zi: usize, Zj: usize, Pi: usize, Pj: usize) -> Vec<[f64; 4]> {
-    rswfn::datas::dhmo2::get_paras(Zi, Zj, Pi, Pj).to_vec()
+    rswfn_api::datas::dhmo2::get_paras(Zi, Zj, Pi, Pj).to_vec()
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

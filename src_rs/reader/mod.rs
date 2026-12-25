@@ -31,7 +31,7 @@ pub use sdf::SdfReader;
 pub use xyz::XyzReader;
 
 use crate::base::Basis;
-use rswfn;
+use rswfn_api;
 
 /// 支持读取的文件类型
 ///
@@ -71,19 +71,19 @@ pub enum FileType {
 /// ## 返回
 /// 返回 pywfn 中对应的 `FileType`
 #[allow(unreachable_patterns)]
-fn filetype_from_core(filetype: rswfn::reader::FileType) -> FileType {
+fn filetype_from_core(filetype: rswfn_api::reader::FileType) -> FileType {
     match filetype {
-        rswfn::reader::FileType::Gjf => FileType::Gjf,
-        rswfn::reader::FileType::Log => FileType::Log,
-        rswfn::reader::FileType::Fch => FileType::Fch,
-        rswfn::reader::FileType::Mol => FileType::Mol,
-        rswfn::reader::FileType::Sdf => FileType::Sdf,
-        rswfn::reader::FileType::Xyz => FileType::Xyz,
-        rswfn::reader::FileType::Mde => FileType::Mde,
-        rswfn::reader::FileType::Mfn => FileType::Mfn,
-        rswfn::reader::FileType::Dmo => FileType::Dmo,
-        rswfn::reader::FileType::Inp => FileType::Inp,
-        rswfn::reader::FileType::Cub => FileType::Cub,
+        rswfn_api::reader::FileType::Gjf => FileType::Gjf,
+        rswfn_api::reader::FileType::Log => FileType::Log,
+        rswfn_api::reader::FileType::Fch => FileType::Fch,
+        rswfn_api::reader::FileType::Mol => FileType::Mol,
+        rswfn_api::reader::FileType::Sdf => FileType::Sdf,
+        rswfn_api::reader::FileType::Xyz => FileType::Xyz,
+        rswfn_api::reader::FileType::Mde => FileType::Mde,
+        rswfn_api::reader::FileType::Mfn => FileType::Mfn,
+        rswfn_api::reader::FileType::Dmo => FileType::Dmo,
+        rswfn_api::reader::FileType::Inp => FileType::Inp,
+        rswfn_api::reader::FileType::Cub => FileType::Cub,
         // 上游若新增变体则兜底为 Log，避免此处编译失败
         _ => FileType::Log,
     }
@@ -116,7 +116,7 @@ impl BasData {
     ///
     /// ## 返回
     /// 返回 `BasData` 对象
-    pub(crate) fn from_core(core: rswfn::reader::BasData) -> Self {
+    pub(crate) fn from_core(core: rswfn_api::reader::BasData) -> Self {
         Self {
             atm: core.0,
             shl: core.1,
@@ -130,7 +130,7 @@ impl BasData {
     ///
     /// ## 返回
     /// 返回 `(atm, shl, ang, alp, coe)` 元组
-    pub(crate) fn to_core(&self) -> rswfn::reader::BasData {
+    pub(crate) fn to_core(&self) -> rswfn_api::reader::BasData {
         (self.atm, self.shl, self.ang, self.alp, self.coe)
     }
 }
@@ -208,7 +208,7 @@ impl BasData {
 /// 用于快速定位数据块。
 #[pyclass]
 pub struct Marks {
-    core: rswfn::reader::Marks,
+    core: rswfn_api::reader::Marks,
 }
 
 #[pymethods]
@@ -220,7 +220,7 @@ impl Marks {
     #[new]
     pub fn new() -> Self {
         Self {
-            core: rswfn::reader::Marks::new(),
+            core: rswfn_api::reader::Marks::new(),
         }
     }
 
@@ -245,7 +245,7 @@ impl Marks {
 
 #[pyclass]
 pub struct Nics {
-    core: rswfn::reader::Nics,
+    core: rswfn_api::reader::Nics,
 }
 
 #[pymethods]
@@ -276,7 +276,7 @@ impl Nics {
 /// 包含振动频率、约化质量、力常数、红外强度以及各原子的振动位移
 #[pyclass]
 pub struct Vibe {
-    core: rswfn::reader::Vibe,
+    core: rswfn_api::reader::Vibe,
 }
 
 #[pymethods]
@@ -331,7 +331,7 @@ impl Vibe {
 /// 返回文件每一行组成的字符串列表
 #[pyfunction]
 pub fn read_lines(path: String) -> Vec<String> {
-    rswfn::reader::read_lines(&path)
+    rswfn_api::reader::read_lines(&path)
 }
 
 /// 根据电荷和自旋多重度计算 α 和 β 电子数
@@ -345,7 +345,7 @@ pub fn read_lines(path: String) -> Vec<String> {
 /// 返回 `[α 电子数, β 电子数]`
 #[pyfunction]
 pub fn charge_number(charge: isize, multip: usize, total: usize) -> [usize; 2] {
-    rswfn::reader::charge_number(charge, multip, total)
+    rswfn_api::reader::charge_number(charge, multip, total)
 }
 
 /// 判断文件类型
@@ -359,7 +359,7 @@ pub fn charge_number(charge: isize, multip: usize, total: usize) -> [usize; 2] {
 /// 返回对应的 `FileType` 枚举值
 #[pyfunction]
 pub fn get_fileType(path: String) -> FileType {
-    filetype_from_core(rswfn::reader::get_fileType(&path))
+    filetype_from_core(rswfn_api::reader::get_fileType(&path))
 }
 
 /// 从原始基组数据构建 `Basis` 对象
@@ -372,8 +372,8 @@ pub fn get_fileType(path: String) -> FileType {
 /// 返回 `Basis` 基组对象
 #[pyfunction]
 pub fn shl_basis(datas: Vec<BasData>, forms: Vec<String>) -> Basis {
-    let cores: Vec<rswfn::reader::BasData> = datas.iter().map(|data| data.to_core()).collect();
-    let basis = rswfn::reader::shl_basis(&cores, &forms);
+    let cores: Vec<rswfn_api::reader::BasData> = datas.iter().map(|data| data.to_core()).collect();
+    let basis = rswfn_api::reader::shl_basis(&cores, &forms);
     Basis { core: basis }
 }
 
@@ -388,7 +388,7 @@ pub fn shl_basis(datas: Vec<BasData>, forms: Vec<String>) -> Basis {
 /// 返回每个基函数对应的形式字符串列表
 #[pyfunction]
 pub fn shl_forms(ato_atms: Vec<usize>, ato_shls: Vec<usize>, ato_syms: Vec<String>) -> Vec<String> {
-    rswfn::reader::shl_forms(&ato_atms, &ato_shls, &ato_syms)
+    rswfn_api::reader::shl_forms(&ato_atms, &ato_shls, &ato_syms)
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

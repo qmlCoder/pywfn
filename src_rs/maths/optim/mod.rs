@@ -5,13 +5,13 @@ use numpy::{IntoPyArray, PyArray2, PyArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
-use rswfn;
+use rswfn_api;
 
 /// 一次函数求值的结果
 #[pyclass(from_py_object)]
 #[derive(Clone)]
 pub struct FuncEval {
-    pub core: rswfn::maths::optim::FuncEval,
+    pub core: rswfn_api::maths::optim::FuncEval,
 }
 
 #[pymethods]
@@ -31,7 +31,7 @@ impl FuncEval {
     ) -> Self {
         let hessian = hessian.map(|h| h.readonly().as_array().to_owned());
         Self {
-            core: rswfn::maths::optim::FuncEval::new(value, grad, hessian),
+            core: rswfn_api::maths::optim::FuncEval::new(value, grad, hessian),
         }
     }
 
@@ -39,7 +39,7 @@ impl FuncEval {
     #[staticmethod]
     pub fn from_value(value: f64) -> Self {
         Self {
-            core: rswfn::maths::optim::FuncEval::from_value(value),
+            core: rswfn_api::maths::optim::FuncEval::from_value(value),
         }
     }
 
@@ -47,7 +47,7 @@ impl FuncEval {
     #[staticmethod]
     pub fn from_grad(value: f64, grad: Vec<f64>) -> Self {
         Self {
-            core: rswfn::maths::optim::FuncEval::from_grad(value, grad),
+            core: rswfn_api::maths::optim::FuncEval::from_grad(value, grad),
         }
     }
 
@@ -56,7 +56,7 @@ impl FuncEval {
     pub fn from_hessian(value: f64, hessian: Bound<'_, PyArray2<f64>>) -> Self {
         let hessian = hessian.readonly().as_array().to_owned();
         Self {
-            core: rswfn::maths::optim::FuncEval::from_hessian(value, hessian),
+            core: rswfn_api::maths::optim::FuncEval::from_hessian(value, hessian),
         }
     }
 
@@ -85,9 +85,9 @@ impl FuncEval {
 /// 把 Python 返回值转换为一次函数求值结果
 ///
 /// 支持三种写法：直接返回浮点数、返回 `FuncEval`、返回 `(value, grad, hessian)` 元组。
-fn parse_funceval(py: Python, obj: &Bound<'_, PyAny>) -> rswfn::maths::optim::FuncEval {
+fn parse_funceval(py: Python, obj: &Bound<'_, PyAny>) -> rswfn_api::maths::optim::FuncEval {
     if let Ok(value) = obj.extract::<f64>() {
-        return rswfn::maths::optim::FuncEval::from_value(value);
+        return rswfn_api::maths::optim::FuncEval::from_value(value);
     }
     if let Ok(feval) = obj.extract::<FuncEval>() {
         return feval.core;
@@ -112,7 +112,7 @@ fn parse_funceval(py: Python, obj: &Bound<'_, PyAny>) -> rswfn::maths::optim::Fu
             .map(|arr| arr.readonly().as_array().to_owned()),
     };
     let _ = py;
-    rswfn::maths::optim::FuncEval::new(value, grad, hessian)
+    rswfn_api::maths::optim::FuncEval::new(value, grad, hessian)
 }
 
 macro_rules! optim_mod {
@@ -138,7 +138,7 @@ macro_rules! optim_mod {
             ) -> PyResult<Vec<f64>> {
                 let callback = func.clone_ref(py);
                 let res = py.detach(move || {
-                    rswfn::maths::optim::$name::minimize(
+                    rswfn_api::maths::optim::$name::minimize(
                         |p: &Vec<f64>| {
                             Python::attach(|py| {
                                 let args = (p.clone(),);

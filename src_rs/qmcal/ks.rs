@@ -1,9 +1,14 @@
-use crate::base::{Basis, Coefs, Mole};
+use crate::base::{Ato, Atoms, Basis, Coefs, Mole};
+use crate::qmcal::guess::Guess;
+use crate::rsxcs::XcFunc as PyXcFunc;
 use ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
+use rswfn_api::qmcal::guess::Guess as CoreGuess;
+use rswfn_api::qmcal::ks::Spin as CoreSpin;
+use rswfn_api::rsxcs::XcFunc as CoreXcFunc;
 
 /// 把格点坐标列表转换为 `(ngrid, 3)` 的 NumPy 数组
 pub(crate) fn grids2array(py: Python, grids: &[[f64; 3]]) -> Py<PyArray2<f64>> {
@@ -15,49 +20,158 @@ pub(crate) fn grids2array(py: Python, grids: &[[f64; 3]]) -> Py<PyArray2<f64>> {
         .unbind()
 }
 
-/// 闭壳层 Kohn-Sham（DFT）计算结果
+/// 自旋类型：闭壳层（RKS）或自旋极化（UKS）
+#[pyclass(eq, eq_int, from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Spin {
+    Rks,
+    Uks,
+}
+
+impl Spin {
+    fn to_core(&self) -> CoreSpin {
+        match self {
+            Spin::Rks => CoreSpin::Rks,
+            Spin::Uks => CoreSpin::Uks,
+        }
+    }
+
+    fn from_core(core: CoreSpin) -> Self {
+        match core {
+            CoreSpin::Rks => Spin::Rks,
+            CoreSpin::Uks => Spin::Uks,
+        }
+    }
+}
+
+/// 闭壳层（RKS）密度计算结果
 #[pyclass]
-pub struct RKSResult {
-    core: rswfn::qmcal::ks::RKSResult,
+pub struct RksRho {
+    core: rswfn_api::qmcal::ks::RksRho,
 }
 
 #[pymethods]
-impl RKSResult {
+impl RksRho {
+    /// 各格点电子密度
+    #[getter]
+    pub fn rho(&self) -> Vec<f64> {
+        self.core.rho.clone()
+    }
+
+    /// 各格点密度梯度 `(ngrid, 3)`
+    #[getter]
+    pub fn grad(&self, py: Python) -> Py<PyArray2<f64>> {
+        grids2array(py, &self.core.grad)
+    }
+
+    /// 各格点 |∇ρ|²
+    #[getter]
+    pub fn sigma(&self) -> Vec<f64> {
+        self.core.sigma.clone()
+    }
+}
+
+/// 自旋极化（UKS）密度计算结果
+#[pyclass]
+pub struct UksRho {
+    core: rswfn_api::qmcal::ks::UksRho,
+}
+
+#[pymethods]
+impl UksRho {
+    /// α 电子密度
+    #[getter]
+    pub fn rho_a(&self) -> Vec<f64> {
+        self.core.rho_a.clone()
+    }
+
+    /// β 电子密度
+    #[getter]
+    pub fn rho_b(&self) -> Vec<f64> {
+        self.core.rho_b.clone()
+    }
+
+    /// α 密度梯度 `(ngrid, 3)`
+    #[getter]
+    pub fn grad_a(&self, py: Python) -> Py<PyArray2<f64>> {
+        grids2array(py, &self.core.grad_a)
+    }
+
+    /// β 密度梯度 `(ngrid, 3)`
+    #[getter]
+    pub fn grad_b(&self, py: Python) -> Py<PyArray2<f64>> {
+        grids2array(py, &self.core.grad_b)
+    }
+
+    /// α 密度梯度内积 `∇ρ_α · ∇ρ_α`
+    #[getter]
+    pub fn sigma_aa(&self) -> Vec<f64> {
+        self.core.sigma_aa.clone()
+    }
+
+    /// β 密度梯度内积 `∇ρ_β · ∇ρ_β`
+    #[getter]
+    pub fn sigma_bb(&self) -> Vec<f64> {
+        self.core.sigma_bb.clone()
+    }
+
+    /// α/β 密度梯度交叉内积 `∇ρ_α · ∇ρ_β`
+    #[getter]
+    pub fn sigma_ab(&self) -> Vec<f64> {
+        self.core.sigma_ab.clone()
+    }
+}
+
+/// KS-DFT 计算结果（RKS / UKS 共用）
+#[pyclass]
+pub struct DftRes {
+    core: rswfn_api::qmcal::ks::DftRes,
+}
+
+#[pymethods]
+impl DftRes {
     /// 电子能量（含交换相关能）
     #[getter]
     pub fn ele_eng(&self) -> f64 {
         self.core.ele_eng
     }
+
     /// 交换相关能
     #[getter]
     pub fn xc_eng(&self) -> f64 {
         self.core.xc_eng
     }
+
     /// 核-核排斥能
     #[getter]
     pub fn nuc_eng(&self) -> f64 {
         self.core.nuc_eng
     }
-    /// 泛函名称
+
+    /// 交换相关泛函
     #[getter]
-    pub fn func(&self) -> String {
-        self.core.func.name().to_string()
+    pub fn func(&self) -> PyXcFunc {
+        PyXcFunc::from_core(self.core.func)
     }
+
     /// 是否自洽收敛
     #[getter]
     pub fn converged(&self) -> bool {
         self.core.converged
     }
+
     /// 实际迭代次数
     #[getter]
     pub fn niter(&self) -> usize {
         self.core.niter
     }
+
     /// 最后一次迭代的能量变化（Hartree）
     #[getter]
     pub fn delta_eng(&self) -> f64 {
         self.core.delta_eng
     }
+
     /// 分子轨道系数
     #[getter]
     pub fn coefs(&self) -> Coefs {
@@ -65,6 +179,7 @@ impl RKSResult {
             core: self.core.coefs.clone(),
         }
     }
+
     /// 基组信息
     #[getter]
     pub fn basis(&self) -> Basis {
@@ -72,618 +187,94 @@ impl RKSResult {
             core: self.core.basis.clone(),
         }
     }
-    /// 实际使用的积分形式（"sph" 或 "car"）
+
+    /// 实际使用的积分形式
     #[getter]
     pub fn form(&self) -> String {
         self.core.form.clone()
     }
+
     /// 数值积分格点数量
     #[getter]
     pub fn ngrid(&self) -> usize {
         self.core.ngrid
     }
+
+    /// 各阶段耗时（秒），依次为 [单电子积分, 双电子积分, SCF 迭代, J/K 构造, 格点部分]
+    #[getter]
+    pub fn times(&self) -> Vec<f64> {
+        self.core.times.iter().map(|t| t.as_secs_f64()).collect()
+    }
+
     /// 单电子积分耗时（秒）
     #[getter]
     pub fn time_int1e(&self) -> f64 {
-        self.core.time_int1e.as_secs_f64()
+        self.core.times[0].as_secs_f64()
     }
+
     /// 双电子积分耗时（秒）
     #[getter]
     pub fn time_int2e(&self) -> f64 {
-        self.core.time_int2e.as_secs_f64()
+        self.core.times[1].as_secs_f64()
     }
+
     /// 自洽场迭代总耗时（秒）
     #[getter]
     pub fn time_scf(&self) -> f64 {
-        self.core.time_scf.as_secs_f64()
+        self.core.times[2].as_secs_f64()
     }
+
     /// 构建 J/K 矩阵耗时（秒）
     #[getter]
     pub fn time_jk(&self) -> f64 {
-        self.core.time_jk.as_secs_f64()
+        self.core.times[3].as_secs_f64()
     }
+
     /// 数值积分耗时（秒）
     #[getter]
     pub fn time_grid(&self) -> f64 {
-        self.core.time_grid.as_secs_f64()
+        self.core.times[4].as_secs_f64()
     }
-    /// 分子总能量（电子能量 + 核排斥能）
-    pub fn total_eng(&self) -> f64 {
-        self.core.total_eng()
-    }
-}
 
-/// 自旋极化（开壳层）Kohn-Sham（DFT）计算结果
-#[pyclass]
-pub struct UKSResult {
-    core: rswfn::qmcal::ks::UKSResult,
-}
-
-#[pymethods]
-impl UKSResult {
-    #[getter]
-    pub fn ele_eng(&self) -> f64 {
-        self.core.ele_eng
-    }
-    #[getter]
-    pub fn xc_eng(&self) -> f64 {
-        self.core.xc_eng
-    }
-    #[getter]
-    pub fn nuc_eng(&self) -> f64 {
-        self.core.nuc_eng
-    }
-    /// 泛函名称
-    #[getter]
-    pub fn func(&self) -> String {
-        self.core.func.name().to_string()
-    }
-    #[getter]
-    pub fn converged(&self) -> bool {
-        self.core.converged
-    }
-    #[getter]
-    pub fn niter(&self) -> usize {
-        self.core.niter
-    }
-    #[getter]
-    pub fn delta_eng(&self) -> f64 {
-        self.core.delta_eng
-    }
-    /// 分子轨道系数
-    #[getter]
-    pub fn coefs(&self) -> Coefs {
-        Coefs {
-            core: self.core.coefs.clone(),
-        }
-    }
-    /// 基组信息
-    #[getter]
-    pub fn basis(&self) -> Basis {
-        Basis {
-            core: self.core.basis.clone(),
-        }
-    }
-    #[getter]
-    pub fn form(&self) -> String {
-        self.core.form.clone()
-    }
-    #[getter]
-    pub fn ngrid(&self) -> usize {
-        self.core.ngrid
-    }
-    /// α 电子数
-    #[getter]
-    pub fn nela(&self) -> usize {
-        self.core.nela
-    }
-    /// β 电子数
-    #[getter]
-    pub fn nelb(&self) -> usize {
-        self.core.nelb
-    }
-    /// ⟨S²⟩ 期望值
+    /// ⟨S²⟩ 期望值；闭壳层为 0
     #[getter]
     pub fn spin_sq(&self) -> f64 {
         self.core.spin_sq
     }
-    /// 单电子积分耗时（秒）
-    #[getter]
-    pub fn time_int1e(&self) -> f64 {
-        self.core.time_int1e.as_secs_f64()
-    }
-    /// 双电子积分耗时（秒）
-    #[getter]
-    pub fn time_int2e(&self) -> f64 {
-        self.core.time_int2e.as_secs_f64()
-    }
-    /// 自洽场迭代总耗时（秒）
-    #[getter]
-    pub fn time_scf(&self) -> f64 {
-        self.core.time_scf.as_secs_f64()
-    }
-    /// 构建 J/K 矩阵耗时（秒）
-    #[getter]
-    pub fn time_jk(&self) -> f64 {
-        self.core.time_jk.as_secs_f64()
-    }
-    /// 数值积分耗时（秒）
-    #[getter]
-    pub fn time_grid(&self) -> f64 {
-        self.core.time_grid.as_secs_f64()
-    }
+
     /// 分子总能量（电子能量 + 核排斥能）
     pub fn total_eng(&self) -> f64 {
         self.core.total_eng()
-    }
-    /// 自旋多重度 `2S + 1`
-    pub fn multip(&self) -> usize {
-        self.core.multip()
-    }
-}
-
-/// 闭壳层 Kohn-Sham（DFT）计算器
-#[pyclass]
-pub struct RKS {
-    pub mole: Mole,
-    pub func: String,
-    pub grid: Option<(usize, usize)>,
-    /// 是否对格点做裁剪；`None` 表示沿用上游默认行为
-    pub prune: Option<bool>,
-    pub opt_int_form: Option<String>,
-    pub opt_max_iter: Option<usize>,
-    pub opt_tol: Option<f64>,
-    pub opt_screen: Option<f64>,
-    pub opt_max_mem: Option<usize>,
-    pub opt_ao_cut: Option<f64>,
-}
-
-impl RKS {
-    /// 用统一入口构造对象，避免各处结构体字面量遗漏字段
-    fn build(mole: Mole, func: String, grid: Option<(usize, usize)>, prune: Option<bool>) -> Self {
-        Self {
-            mole,
-            func,
-            grid,
-            prune,
-            opt_int_form: None,
-            opt_max_iter: None,
-            opt_tol: None,
-            opt_screen: None,
-            opt_max_mem: None,
-            opt_ao_cut: None,
-        }
-    }
-
-    fn caler(&self) -> rswfn::qmcal::ks::RKS<'_> {
-        let func = rswfn::rsxcs::XcFunc::from_name(&self.func).expect("未知泛函");
-        let mut caler = match self.grid {
-            None => rswfn::qmcal::ks::RKS::new(&self.mole.core, func),
-            Some((radial, angular)) => match self.prune {
-                None => rswfn::qmcal::ks::RKS::with_grid(&self.mole.core, radial, angular, func),
-                Some(prune) => rswfn::qmcal::ks::RKS::with_grid_prune(
-                    &self.mole.core,
-                    radial,
-                    angular,
-                    func,
-                    prune,
-                ),
-            },
-        };
-        if let Some(value) = &self.opt_int_form {
-            caler.int_form = value.clone();
-        }
-        if let Some(value) = self.opt_max_iter {
-            caler.max_iter = value;
-        }
-        if let Some(value) = self.opt_tol {
-            caler.tol = value;
-        }
-        if let Some(value) = self.opt_screen {
-            caler.screen = value;
-        }
-        if let Some(value) = self.opt_max_mem {
-            caler.max_mem = value;
-        }
-        if let Some(value) = self.opt_ao_cut {
-            caler.ao_cut = value;
-        }
-        caler
-    }
-
-    fn check(func: &str) -> PyResult<()> {
-        if rswfn::rsxcs::XcFunc::from_name(func).is_none() {
-            return Err(PyRuntimeError::new_err(format!("未知泛函: {func}")));
-        }
-        Ok(())
-    }
-}
-
-#[pymethods]
-impl RKS {
-    /// 按泛函名创建闭壳层 KS 计算器（默认格点）。
-    #[new]
-    pub fn new(mole: Mole, func: String) -> PyResult<Self> {
-        Self::check(&func)?;
-        Ok(Self::build(mole, func, None, None))
-    }
-
-    /// 按泛函名创建闭壳层 KS 计算器（默认格点）；泛函名无效时返回 `None`。
-    #[staticmethod]
-    pub fn from_name(mole: Mole, name: String) -> Option<Self> {
-        rswfn::rsxcs::XcFunc::from_name(&name)?;
-        Some(Self::build(mole, name, None, None))
-    }
-
-    /// 用指定的径向/球面格点数创建计算器。
-    #[staticmethod]
-    pub fn with_grid(mole: Mole, radial: usize, angular: usize, func: String) -> PyResult<Self> {
-        Self::check(&func)?;
-        Ok(Self::build(mole, func, Some((radial, angular)), None))
-    }
-
-    /// 用指定的径向/球面格点数创建计算器，并指定是否裁剪格点。
-    ///
-    /// ## 参数
-    /// - `mole`: 分子对象
-    /// - `radial`: 径向格点数
-    /// - `angular`: 球面格点数
-    /// - `func`: 泛函名（如 "b3lyp"）
-    /// - `prune`: 是否对格点做裁剪
-    #[staticmethod]
-    pub fn with_grid_prune(
-        mole: Mole,
-        radial: usize,
-        angular: usize,
-        func: String,
-        prune: bool,
-    ) -> PyResult<Self> {
-        Self::check(&func)?;
-        Ok(Self::build(mole, func, Some((radial, angular)), Some(prune)))
-    }
-
-    /// 执行自洽场计算。
-    pub fn run(&self) -> RKSResult {
-        RKSResult {
-            core: self.caler().run(),
-        }
-    }
-
-    /// 核-核排斥能。
-    pub fn nuc_eng(&self) -> f64 {
-        self.caler().nuc_eng()
-    }
-
-    /// 原子轨道统计信息：`(屏幕后有效原子轨道数, 最大系数绝对值, 原始原子轨道数)`
-    pub fn ao_stats(&self) -> (usize, f64, usize) {
-        self.caler().ao_stats()
-    }
-
-    /// 在数值积分格点上计算电子密度及其梯度
-    ///
-    /// ## 参数
-    /// - `dmat`: 密度矩阵（NumPy 二维数组）
-    ///
-    /// ## 返回
-    /// 三元组 `(格点密度, 格点梯度, 格点密度平方模)`，梯度为 `(ngrid, 3)` 数组
-    pub fn calc_rho(
-        &self,
-        py: Python,
-        dmat: Bound<'_, PyArray2<f64>>,
-    ) -> (Py<PyArray1<f64>>, Py<PyArray2<f64>>, Py<PyArray1<f64>>) {
-        let dmat = dmat.readonly().as_array().to_owned();
-        let caler = self.caler();
-        let (rho, grad, sigma) = caler.calc_rho(&dmat);
-        (
-            rho.into_pyarray(py).unbind(),
-            grids2array(py, &grad),
-            sigma.into_pyarray(py).unbind(),
-        )
-    }
-
-    /// 计算交换相关能
-    ///
-    /// ## 参数
-    /// - `dmat`: 密度矩阵（NumPy 二维数组）
-    ///
-    /// ## 返回
-    /// 交换相关能（Hartree）
-    pub fn xc_eng(&self, dmat: Bound<'_, PyArray2<f64>>) -> f64 {
-        let dmat = dmat.readonly().as_array().to_owned();
-        self.caler().xc_eng(&dmat)
-    }
-
-    /// 计算电子在数值积分格点上的静电相互作用能
-    ///
-    /// ## 参数
-    /// - `dmat`: 密度矩阵（NumPy 二维数组）
-    ///
-    /// ## 返回
-    /// 格点贡献的电子能量（Hartree）
-    pub fn grid_ele(&self, dmat: Bound<'_, PyArray2<f64>>) -> f64 {
-        let dmat = dmat.readonly().as_array().to_owned();
-        self.caler().grid_ele(&dmat)
-    }
-
-    /// 泛函名称
-    #[getter]
-    pub fn func(&self) -> String {
-        self.func.clone()
-    }
-
-    /// 积分形式（"sph" 或 "car"）
-    #[getter]
-    pub fn int_form(&self) -> String {
-        self.caler().int_form.clone()
-    }
-    #[setter]
-    pub fn set_int_form(&mut self, value: String) {
-        self.opt_int_form = Some(value);
-    }
-
-    /// 径向格点数
-    #[getter]
-    pub fn radial(&self) -> usize {
-        self.caler().radial
-    }
-
-    /// 球面格点数
-    #[getter]
-    pub fn angular(&self) -> usize {
-        self.caler().angular
-    }
-
-    /// 最大 SCF 迭代次数
-    #[getter]
-    pub fn max_iter(&self) -> usize {
-        self.caler().max_iter
-    }
-    #[setter]
-    pub fn set_max_iter(&mut self, value: usize) {
-        self.opt_max_iter = Some(value);
-    }
-
-    /// SCF 收敛阈值
-    #[getter]
-    pub fn tol(&self) -> f64 {
-        self.caler().tol
-    }
-    #[setter]
-    pub fn set_tol(&mut self, value: f64) {
-        self.opt_tol = Some(value);
-    }
-
-    /// 数值积分格点坐标 `(ngrid, 3)`
-    #[getter]
-    pub fn grids(&self, py: Python) -> Py<PyArray2<f64>> {
-        let caler = self.caler();
-        grids2array(py, &caler.grids)
-    }
-
-    /// 数值积分格点权重
-    #[getter]
-    pub fn weits(&self, py: Python) -> Py<PyArray1<f64>> {
-        self.caler().weits.clone().into_pyarray(py).unbind()
-    }
-
-    /// 数值积分格点数量
-    #[getter]
-    pub fn ngrid(&self) -> usize {
-        self.caler().ngrid
-    }
-
-    /// 原子轨道数量
-    #[getter]
-    pub fn nato(&self) -> usize {
-        self.caler().nato
-    }
-
-    /// 原子轨道在格点上的取值
-    #[getter]
-    pub fn chi0(&self, py: Python) -> Py<PyArray1<f64>> {
-        self.caler().chi0.clone().into_pyarray(py).unbind()
-    }
-
-    /// 原子轨道在格点上的梯度分量
-    #[getter]
-    pub fn chi1(&self, py: Python) -> Py<PyArray1<f64>> {
-        self.caler().chi1.clone().into_pyarray(py).unbind()
-    }
-
-    /// 双电子积分 screening 阈值
-    #[getter]
-    pub fn screen(&self) -> f64 {
-        self.caler().screen
-    }
-    #[setter]
-    pub fn set_screen(&mut self, value: f64) {
-        self.opt_screen = Some(value);
-    }
-
-    /// 内存上限（字节）
-    #[getter]
-    pub fn max_mem(&self) -> usize {
-        self.caler().max_mem
-    }
-    #[setter]
-    pub fn set_max_mem(&mut self, value: usize) {
-        self.opt_max_mem = Some(value);
-    }
-
-    /// 原子轨道在格点上的截断阈值
-    #[getter]
-    pub fn ao_cut(&self) -> f64 {
-        self.caler().ao_cut
-    }
-    #[setter]
-    pub fn set_ao_cut(&mut self, value: f64) {
-        self.opt_ao_cut = Some(value);
-    }
-}
-
-/// 自旋极化（开壳层）Kohn-Sham（DFT）计算器
-#[pyclass]
-pub struct UKS {
-    pub mole: Mole,
-    pub func: String,
-    pub grid: Option<(usize, usize)>,
-    /// 是否对格点做裁剪；`None` 表示沿用上游默认行为
-    pub prune: Option<bool>,
-}
-
-impl UKS {
-    fn build(mole: Mole, func: String, grid: Option<(usize, usize)>, prune: Option<bool>) -> Self {
-        Self {
-            mole,
-            func,
-            grid,
-            prune,
-        }
-    }
-
-    fn caler(&self) -> rswfn::qmcal::ks::UKS<'_> {
-        let func = rswfn::rsxcs::XcFunc::from_name(&self.func).expect("未知泛函");
-        match self.grid {
-            None => rswfn::qmcal::ks::UKS::new(&self.mole.core, func),
-            Some((radial, angular)) => match self.prune {
-                None => rswfn::qmcal::ks::UKS::with_grid(&self.mole.core, radial, angular, func),
-                Some(prune) => rswfn::qmcal::ks::UKS::with_grid_prune(
-                    &self.mole.core,
-                    radial,
-                    angular,
-                    func,
-                    prune,
-                ),
-            },
-        }
-    }
-}
-
-#[pymethods]
-impl UKS {
-    /// 按泛函名创建开壳层 KS 计算器（默认格点）。
-    #[new]
-    pub fn new(mole: Mole, func: String) -> PyResult<Self> {
-        if rswfn::rsxcs::XcFunc::from_name(&func).is_none() {
-            return Err(PyRuntimeError::new_err(format!("未知泛函: {func}")));
-        }
-        Ok(Self::build(mole, func, None, None))
-    }
-
-    /// 按泛函名创建开壳层 KS 计算器（默认格点）；泛函名无效时返回 `None`。
-    #[staticmethod]
-    pub fn from_name(mole: Mole, name: String) -> Option<Self> {
-        rswfn::rsxcs::XcFunc::from_name(&name)?;
-        Some(Self::build(mole, name, None, None))
-    }
-
-    /// 用指定的径向/球面格点数创建计算器。
-    #[staticmethod]
-    pub fn with_grid(mole: Mole, radial: usize, angular: usize, func: String) -> PyResult<Self> {
-        if rswfn::rsxcs::XcFunc::from_name(&func).is_none() {
-            return Err(PyRuntimeError::new_err(format!("未知泛函: {func}")));
-        }
-        Ok(Self::build(mole, func, Some((radial, angular)), None))
-    }
-
-    /// 用指定的径向/球面格点数创建计算器，并指定是否裁剪格点。
-    ///
-    /// ## 参数
-    /// - `mole`: 分子对象
-    /// - `radial`: 径向格点数
-    /// - `angular`: 球面格点数
-    /// - `func`: 泛函名（如 "b3lyp"）
-    /// - `prune`: 是否对格点做裁剪
-    #[staticmethod]
-    pub fn with_grid_prune(
-        mole: Mole,
-        radial: usize,
-        angular: usize,
-        func: String,
-        prune: bool,
-    ) -> PyResult<Self> {
-        if rswfn::rsxcs::XcFunc::from_name(&func).is_none() {
-            return Err(PyRuntimeError::new_err(format!("未知泛函: {func}")));
-        }
-        Ok(Self::build(mole, func, Some((radial, angular)), Some(prune)))
-    }
-
-    /// 执行自洽场计算。
-    pub fn run(&self) -> UKSResult {
-        UKSResult {
-            core: self.caler().run(),
-        }
-    }
-
-    /// 核-核排斥能。
-    pub fn nuc_eng(&self) -> f64 {
-        self.caler().nuc_eng()
-    }
-
-    /// 在数值积分格点上计算 α/β 自旋密度及其梯度
-    ///
-    /// ## 参数
-    /// - `dmat_a`: α 密度矩阵（NumPy 二维数组）
-    /// - `dmat_b`: β 密度矩阵（NumPy 二维数组）
-    ///
-    /// ## 返回
-    /// 自旋密度对象（含密度、梯度及各密度梯度内积）
-    pub fn calc_rho_spin(
-        &self,
-        dmat_a: Bound<'_, PyArray2<f64>>,
-        dmat_b: Bound<'_, PyArray2<f64>>,
-    ) -> SpinRho {
-        let dmat_a = dmat_a.readonly().as_array().to_owned();
-        let dmat_b = dmat_b.readonly().as_array().to_owned();
-        SpinRho {
-            core: self.caler().calc_rho_spin(&dmat_a, &dmat_b),
-        }
-    }
-
-    /// 底层闭壳层 KS 计算器（对应上游字段 `base`）
-    #[getter]
-    pub fn base(&self) -> RKS {
-        RKS::build(self.mole.clone(), self.func.clone(), self.grid, self.prune)
-    }
-
-    /// α 电子数
-    #[getter]
-    pub fn nela(&self) -> usize {
-        self.caler().nela
-    }
-
-    /// β 电子数
-    #[getter]
-    pub fn nelb(&self) -> usize {
-        self.caler().nelb
     }
 }
 
 /// 数值积分格点分块信息
 #[pyclass]
+#[derive(Clone)]
 pub struct GridBlock {
-    core: rswfn::qmcal::ks::GridBlock,
+    pub(crate) core: rswfn_api::qmcal::ks::GridBlock,
 }
 
 #[pymethods]
 impl GridBlock {
     /// 创建一个格点分块
-    ///
-    /// ## 参数
-    /// - `p0`: 分块起始格点索引
-    /// - `p1`: 分块结束格点索引
-    /// - `atm`: 该分块所属的原子索引
-    /// - `rmin`: 分块内离原子核的最近距离
-    /// - `rmax`: 分块内离原子核的最远距离
     #[new]
-    pub fn new(p0: usize, p1: usize, atm: usize, rmin: f64, rmax: f64) -> Self {
+    pub fn new(
+        p0: usize,
+        p1: usize,
+        atm: usize,
+        rmin: f64,
+        rmax: f64,
+        eaos: Vec<usize>,
+    ) -> Self {
         Self {
-            core: rswfn::qmcal::ks::GridBlock {
+            core: rswfn_api::qmcal::ks::GridBlock {
                 p0,
                 p1,
                 atm,
                 rmin,
                 rmax,
+                eaos,
             },
         }
     }
@@ -717,71 +308,379 @@ impl GridBlock {
     pub fn rmax(&self) -> f64 {
         self.core.rmax
     }
+
+    /// 块内值得计算的原子轨道下标列表
+    #[getter]
+    pub fn eaos(&self) -> Vec<usize> {
+        self.core.eaos.clone()
+    }
+
+    /// 给定原子轨道数时建议的每块格点数
+    #[staticmethod]
+    pub fn batch_size(nato: usize) -> usize {
+        rswfn_api::qmcal::ks::GridBlock::batch_size(nato)
+    }
 }
 
-/// 自旋极化电子密度
+/// Kohn-Sham（DFT）计算器
+///
+/// 保存构造时生成的格点、原子轨道取值与分块信息，对应上游 `qmcal::ks::DFT`。
 #[pyclass]
-pub struct SpinRho {
-    core: rswfn::qmcal::ks::SpinRho,
+pub struct DFT {
+    core: rswfn_api::qmcal::ks::DFT<'static>,
+    _mole: Box<rswfn_api::base::Mole>,
+}
+
+impl DFT {
+    fn from_core(
+        mole: Mole,
+        func: CoreXcFunc,
+        nrad: usize,
+        nsph: usize,
+        prune: bool,
+        guess: CoreGuess,
+        spin: CoreSpin,
+    ) -> Self {
+        let boxed = Box::new(mole.core.clone());
+        let core = rswfn_api::qmcal::ks::DFT::new(&*boxed, func, nrad, nsph, prune, guess, spin);
+        // safety: `boxed` 归本结构体所有，堆地址在结构体移动时保持不变，
+        // 且 `core` 只在 `self` 存活期间被使用，因此延长到 'static 是安全的。
+        let core: rswfn_api::qmcal::ks::DFT<'static> = unsafe { std::mem::transmute(core) };
+        Self { core, _mole: boxed }
+    }
 }
 
 #[pymethods]
-impl SpinRho {
-    /// α 电子密度
-    #[getter]
-    pub fn rho_a(&self) -> Vec<f64> {
-        self.core.rho_a.clone()
+impl DFT {
+    /// 创建 Kohn-Sham 计算器
+    ///
+    /// ## 参数
+    /// - `mole`: 分子对象
+    /// - `func`: 泛函对象
+    /// - `nrad`: 径向格点数
+    /// - `nsph`: 球面格点数
+    /// - `prune`: 是否对格点做裁剪
+    /// - `guess`: SCF 初猜方法
+    /// - `spin`: 自旋类型
+    #[new]
+    pub fn new(
+        mole: Mole,
+        func: PyRef<'_, PyXcFunc>,
+        nrad: usize,
+        nsph: usize,
+        prune: bool,
+        guess: Guess,
+        spin: Spin,
+    ) -> Self {
+        Self::from_core(
+            mole,
+            func.to_core(),
+            nrad,
+            nsph,
+            prune,
+            guess.to_core(),
+            spin.to_core(),
+        )
     }
 
-    /// β 电子密度
-    #[getter]
-    pub fn rho_b(&self) -> Vec<f64> {
-        self.core.rho_b.clone()
+    /// 创建闭壳层（RKS）Kohn-Sham 计算器
+    #[staticmethod]
+    pub fn new_rks(
+        mole: Mole,
+        func: PyRef<'_, PyXcFunc>,
+        nrad: usize,
+        nsph: usize,
+        prune: bool,
+        guess: Guess,
+    ) -> Self {
+        Self::from_core(
+            mole,
+            func.to_core(),
+            nrad,
+            nsph,
+            prune,
+            guess.to_core(),
+            CoreSpin::Rks,
+        )
     }
 
-    /// α 密度梯度 `(ngrid, 3)`
-    #[getter]
-    pub fn grad_a(&self, py: Python) -> Py<PyArray2<f64>> {
-        grids2array(py, &self.core.grad_a)
+    /// 创建自旋极化（UKS）Kohn-Sham 计算器
+    #[staticmethod]
+    pub fn new_uks(
+        mole: Mole,
+        func: PyRef<'_, PyXcFunc>,
+        nrad: usize,
+        nsph: usize,
+        prune: bool,
+        guess: Guess,
+    ) -> Self {
+        Self::from_core(
+            mole,
+            func.to_core(),
+            nrad,
+            nsph,
+            prune,
+            guess.to_core(),
+            CoreSpin::Uks,
+        )
     }
 
-    /// β 密度梯度 `(ngrid, 3)`
-    #[getter]
-    pub fn grad_b(&self, py: Python) -> Py<PyArray2<f64>> {
-        grids2array(py, &self.core.grad_b)
+    /// 显著 AO 路径的统计信息：`(块数, 平均每块 AO 数, 最大每块 AO 数)`
+    pub fn eao_stats(&self) -> (usize, f64, usize) {
+        self.core.eao_stats()
     }
 
-    /// α 密度梯度内积 `∇ρ_α · ∇ρ_α`
-    #[getter]
-    pub fn saa(&self) -> Vec<f64> {
-        self.core.saa.clone()
+    /// 计算所有格点处的电子密度、密度梯度与 `|∇ρ|²`
+    pub fn calc_rho(&self, dmat: Bound<'_, PyArray2<f64>>) -> RksRho {
+        let dmat = dmat.readonly().as_array().to_owned();
+        RksRho {
+            core: self.core.calc_rho(&dmat),
+        }
     }
 
-    /// β 密度梯度内积 `∇ρ_β · ∇ρ_β`
-    #[getter]
-    pub fn sbb(&self) -> Vec<f64> {
-        self.core.sbb.clone()
+    /// 由格点上的交换相关势构造交换相关矩阵
+    pub fn calc_xcmat(
+        &self,
+        py: Python,
+        vrhos: Vec<f64>,
+        vsigmas: Vec<f64>,
+        rho1s: Vec<[f64; 3]>,
+    ) -> Py<PyArray2<f64>> {
+        self.core
+            .calc_xcmat(&vrhos, &vsigmas, &rho1s)
+            .into_pyarray(py)
+            .unbind()
     }
 
-    /// α/β 密度梯度交叉内积 `∇ρ_α · ∇ρ_β`
+    /// 给定密度矩阵，返回格点上积分得到的电子数
+    pub fn grid_ele(&self, dmat: Bound<'_, PyArray2<f64>>) -> f64 {
+        let dmat = dmat.readonly().as_array().to_owned();
+        self.core.grid_ele(&dmat)
+    }
+
+    /// 执行 KS-DFT 自洽场计算
+    pub fn run(&self) -> DftRes {
+        DftRes {
+            core: self.core.run(),
+        }
+    }
+
+    /// 计算所有格点处的 α/β 密度、梯度与梯度内积
+    pub fn calc_rho_spin(
+        &self,
+        dmat_a: Bound<'_, PyArray2<f64>>,
+        dmat_b: Bound<'_, PyArray2<f64>>,
+    ) -> UksRho {
+        let dmat_a = dmat_a.readonly().as_array().to_owned();
+        let dmat_b = dmat_b.readonly().as_array().to_owned();
+        UksRho {
+            core: self.core.calc_rho_spin(&dmat_a, &dmat_b),
+        }
+    }
+
+    /// 计算 `⟨S²⟩ = s_z(s_z+1) + n_β − Tr(D_α S D_β S)`
+    pub fn spin_sq(
+        &self,
+        dmat_a: Bound<'_, PyArray2<f64>>,
+        dmat_b: Bound<'_, PyArray2<f64>>,
+        smat: Bound<'_, PyArray2<f64>>,
+    ) -> f64 {
+        let dmat_a = dmat_a.readonly().as_array().to_owned();
+        let dmat_b = dmat_b.readonly().as_array().to_owned();
+        let smat = smat.readonly().as_array().to_owned();
+        self.core.spin_sq(&dmat_a, &dmat_b, &smat)
+    }
+
+    /// 分子对象
     #[getter]
-    pub fn sab(&self) -> Vec<f64> {
-        self.core.sab.clone()
+    pub fn mole(&self) -> Mole {
+        Mole {
+            core: (*self._mole).clone(),
+        }
+    }
+
+    /// 交换相关泛函
+    #[getter]
+    pub fn func(&self) -> PyXcFunc {
+        PyXcFunc::from_core(self.core.func)
+    }
+    #[setter(func)]
+    pub fn set_func_value(&mut self, value: PyRef<'_, PyXcFunc>) {
+        self.core.func = value.to_core();
+    }
+
+    /// 径向格点数
+    #[getter]
+    pub fn nrad(&self) -> usize {
+        self.core.nrad
+    }
+
+    /// 球面格点数
+    #[getter]
+    pub fn nsph(&self) -> usize {
+        self.core.nsph
+    }
+
+    /// 最大 SCF 迭代次数
+    #[getter]
+    pub fn max_iter(&self) -> usize {
+        self.core.max_iter
+    }
+    #[setter]
+    pub fn set_max_iter(&mut self, value: usize) {
+        self.core.max_iter = value;
+    }
+
+    /// SCF 收敛阈值
+    #[getter]
+    pub fn tol(&self) -> f64 {
+        self.core.tol
+    }
+    #[setter]
+    pub fn set_tol(&mut self, value: f64) {
+        self.core.tol = value;
+    }
+
+    /// 数值积分格点坐标 `(ngrid, 3)`
+    #[getter]
+    pub fn grids(&self, py: Python) -> Py<PyArray2<f64>> {
+        grids2array(py, &self.core.grids)
+    }
+
+    /// 数值积分格点权重
+    #[getter]
+    pub fn weits(&self, py: Python) -> Py<PyArray1<f64>> {
+        self.core.weits.clone().into_pyarray(py).unbind()
+    }
+
+    /// 数值积分格点数量
+    #[getter]
+    pub fn ngrid(&self) -> usize {
+        self.core.ngrid
+    }
+
+    /// 原子轨道数量
+    #[getter]
+    pub fn nato(&self) -> usize {
+        self.core.nato
+    }
+
+    /// 原子轨道在格点上的取值（展平）
+    #[getter]
+    pub fn chi0(&self, py: Python) -> Py<PyArray1<f64>> {
+        self.core.chi0.clone().into_pyarray(py).unbind()
+    }
+
+    /// 原子轨道在格点上的梯度分量（展平）
+    #[getter]
+    pub fn chi1(&self, py: Python) -> Py<PyArray1<f64>> {
+        self.core.chi1.clone().into_pyarray(py).unbind()
+    }
+
+    /// 双电子积分 screening 阈值
+    #[getter]
+    pub fn screen(&self) -> f64 {
+        self.core.screen
+    }
+    #[setter]
+    pub fn set_screen(&mut self, value: f64) {
+        self.core.screen = value;
+    }
+
+    /// 内存上限（字节）
+    #[getter]
+    pub fn max_mem(&self) -> usize {
+        self.core.max_mem
+    }
+    #[setter]
+    pub fn set_max_mem(&mut self, value: usize) {
+        self.core.max_mem = value;
+    }
+
+    /// 各原子间距
+    #[getter]
+    pub fn atm_dist(&self) -> Vec<f64> {
+        self.core.atm_dist.clone()
+    }
+
+    /// 每个原子轨道所属的原子索引
+    #[getter]
+    pub fn ato_atms(&self) -> Vec<usize> {
+        self.core.ato_atms.clone()
+    }
+
+    /// 每个原子轨道的有效半径
+    #[getter]
+    pub fn ato_rads(&self) -> Vec<f64> {
+        self.core.ato_rads.clone()
+    }
+
+    /// 每个原子拥有的原子轨道索引
+    #[getter]
+    pub fn atm_atos(&self) -> Vec<Vec<usize>> {
+        self.core.atm_atos.clone()
+    }
+
+    /// 每个格点所属的原子索引
+    #[getter]
+    pub fn grid_atm(&self) -> Vec<usize> {
+        self.core.grid_atm.clone()
+    }
+
+    /// 每个格点离所属原子的距离
+    #[getter]
+    pub fn grid_dis(&self) -> Vec<f64> {
+        self.core.grid_dis.clone()
+    }
+
+    /// 格点分块信息
+    #[getter]
+    pub fn blocks(&self) -> Vec<GridBlock> {
+        self.core
+            .blocks
+            .iter()
+            .map(|core| GridBlock { core: core.clone() })
+            .collect()
+    }
+
+    /// SCF 初猜方法
+    #[getter]
+    pub fn guess(&self) -> Guess {
+        Guess::from_core(self.core.guess)
+    }
+    #[setter]
+    pub fn set_guess(&mut self, value: Guess) {
+        self.core.guess = value.to_core();
+    }
+
+    /// 自旋类型
+    #[getter]
+    pub fn spin(&self) -> Spin {
+        Spin::from_core(self.core.spin)
+    }
+    #[setter]
+    pub fn set_spin(&mut self, value: Spin) {
+        self.core.spin = value.to_core();
     }
 }
 
+/// 计算单个笛卡尔原子轨道在某格点处的取值与一阶导数
+#[pyfunction]
+pub fn ato_wfn_car(
+    atoms: PyRef<'_, Atoms>,
+    ato: PyRef<'_, Ato>,
+    grid: [f64; 3],
+) -> (f64, [f64; 3]) {
+    rswfn_api::qmcal::ks::ato_wfn_car(&atoms.core, &ato.core, &grid)
+}
+
+/// 计算某个格点处所有原子轨道（raw 形式）的取值与一阶导数
+#[pyfunction]
+pub fn ato_wfn_raw(mole: PyRef<'_, Mole>, grid: [f64; 3]) -> (Vec<f64>, Vec<f64>) {
+    rswfn_api::qmcal::ks::ato_wfn_raw(&mole.core, &grid)
+}
+
 /// 计算闭壳层 Kohn-Sham 电子能量
-///
-/// ## 参数
-/// - `dmat`: 密度矩阵（NumPy 二维数组）
-/// - `hmat`: 核心哈密顿矩阵（NumPy 二维数组）
-/// - `jmat`: 库仑矩阵（NumPy 二维数组）
-/// - `kmat`: 交换矩阵（NumPy 二维数组）
-/// - `exact_x`: 精确交换的混合系数
-/// - `xc_eng`: 交换相关能
-///
-/// ## 返回
-/// 电子能量（Hartree）
 #[pyfunction]
 pub fn rks_ele_eng(
     dmat: Bound<'_, PyArray2<f64>>,
@@ -795,24 +694,10 @@ pub fn rks_ele_eng(
     let hmat = hmat.readonly().as_array().to_owned();
     let jmat = jmat.readonly().as_array().to_owned();
     let kmat = kmat.readonly().as_array().to_owned();
-    rswfn::qmcal::ks::rks_ele_eng(&dmat, &hmat, &jmat, &kmat, exact_x, xc_eng)
+    rswfn_api::qmcal::ks::rks_ele_eng(&dmat, &hmat, &jmat, &kmat, exact_x, xc_eng)
 }
 
 /// 计算自旋极化 Kohn-Sham 电子能量
-///
-/// ## 参数
-/// - `dmat`: 总密度矩阵（NumPy 二维数组）
-/// - `hmat`: 核心哈密顿矩阵（NumPy 二维数组）
-/// - `jmat`: 库仑矩阵（NumPy 二维数组）
-/// - `dmat_a`: α 密度矩阵（NumPy 二维数组）
-/// - `dmat_b`: β 密度矩阵（NumPy 二维数组）
-/// - `kmat_a`: α 交换矩阵（NumPy 二维数组）
-/// - `kmat_b`: β 交换矩阵（NumPy 二维数组）
-/// - `exact_x`: 精确交换的混合系数
-/// - `xc_eng`: 交换相关能
-///
-/// ## 返回
-/// 电子能量（Hartree）
 #[pyfunction]
 pub fn uks_ele_eng(
     dmat: Bound<'_, PyArray2<f64>>,
@@ -832,22 +717,135 @@ pub fn uks_ele_eng(
     let dmat_b = dmat_b.readonly().as_array().to_owned();
     let kmat_a = kmat_a.readonly().as_array().to_owned();
     let kmat_b = kmat_b.readonly().as_array().to_owned();
-    rswfn::qmcal::ks::uks_ele_eng(
+    rswfn_api::qmcal::ks::uks_ele_eng(
         &dmat, &hmat, &jmat, &dmat_a, &dmat_b, &kmat_a, &kmat_b, exact_x, xc_eng,
+    )
+}
+
+/// 由展平的原子轨道取值、梯度与密度矩阵计算闭壳层格点密度
+#[pyfunction]
+pub fn rks_rho_eao(
+    chi0: Vec<f64>,
+    chi1: Vec<f64>,
+    ngrid: usize,
+    nato: usize,
+    dmat: Bound<'_, PyArray2<f64>>,
+    blocks: Vec<PyRef<'_, GridBlock>>,
+) -> RksRho {
+    let dmat = dmat.readonly().as_array().to_owned();
+    let blocks: Vec<rswfn_api::qmcal::ks::GridBlock> =
+        blocks.iter().map(|b| b.core.clone()).collect();
+    RksRho {
+        core: rswfn_api::qmcal::ks::rks_rho_eao(
+            &chi0, &chi1, ngrid, nato, &dmat, &blocks,
+        ),
+    }
+}
+
+/// 计算闭壳层交换相关能
+#[pyfunction]
+pub fn rks_xc_eng(rho: PyRef<'_, RksRho>, zk: Vec<f64>, weits: Vec<f64>) -> f64 {
+    rswfn_api::qmcal::ks::rks_xc_eng(&rho.core, &zk, &weits)
+}
+
+/// 由格点上的交换相关势构造闭壳层交换相关矩阵
+#[pyfunction]
+pub fn rks_xcmat_eao(
+    py: Python,
+    chi0: Vec<f64>,
+    chi1: Vec<f64>,
+    ngrid: usize,
+    weits: Vec<f64>,
+    vrhos: Vec<f64>,
+    vsigmas: Vec<f64>,
+    rho1s: Vec<[f64; 3]>,
+    blocks: Vec<PyRef<'_, GridBlock>>,
+) -> Py<PyArray2<f64>> {
+    let blocks: Vec<rswfn_api::qmcal::ks::GridBlock> =
+        blocks.iter().map(|b| b.core.clone()).collect();
+    rswfn_api::qmcal::ks::rks_xcmat_eao(
+        &chi0, &chi1, ngrid, &weits, &vrhos, &vsigmas, &rho1s, &blocks,
+    )
+    .into_pyarray(py)
+    .unbind()
+}
+
+/// 由展平的原子轨道取值、梯度与密度矩阵计算自旋极化格点密度
+#[pyfunction]
+pub fn uks_rho_eao(
+    chi0: Vec<f64>,
+    chi1: Vec<f64>,
+    ngrid: usize,
+    nato: usize,
+    dmat_a: Bound<'_, PyArray2<f64>>,
+    dmat_b: Bound<'_, PyArray2<f64>>,
+    blocks: Vec<PyRef<'_, GridBlock>>,
+) -> UksRho {
+    let dmat_a = dmat_a.readonly().as_array().to_owned();
+    let dmat_b = dmat_b.readonly().as_array().to_owned();
+    let blocks: Vec<rswfn_api::qmcal::ks::GridBlock> =
+        blocks.iter().map(|b| b.core.clone()).collect();
+    UksRho {
+        core: rswfn_api::qmcal::ks::uks_rho_eao(
+            &chi0, &chi1, ngrid, nato, &dmat_a, &dmat_b, &blocks,
+        ),
+    }
+}
+
+/// 计算自旋极化交换相关能
+#[pyfunction]
+pub fn uks_xc_eng(rho: PyRef<'_, UksRho>, zk: Vec<f64>, weits: Vec<f64>) -> f64 {
+    rswfn_api::qmcal::ks::uks_xc_eng(&rho.core, &zk, &weits)
+}
+
+/// 由格点上的交换相关势构造自旋极化交换相关矩阵
+#[pyfunction]
+pub fn uks_xcmat_eao(
+    py: Python,
+    chi0: Vec<f64>,
+    chi1: Vec<f64>,
+    ngrid: usize,
+    weits: Vec<f64>,
+    blocks: Vec<PyRef<'_, GridBlock>>,
+    rho: PyRef<'_, UksRho>,
+    vr_a: Vec<f64>,
+    vr_b: Vec<f64>,
+    vs_aa: Vec<f64>,
+    vs_bb: Vec<f64>,
+    vs_ab: Vec<f64>,
+) -> (Py<PyArray2<f64>>, Py<PyArray2<f64>>) {
+    let blocks: Vec<rswfn_api::qmcal::ks::GridBlock> =
+        blocks.iter().map(|b| b.core.clone()).collect();
+    let (mat_a, mat_b) = rswfn_api::qmcal::ks::uks_xcmat_eao(
+        &chi0, &chi1, ngrid, &weits, &blocks, &rho.core, &vr_a, &vr_b, &vs_aa, &vs_bb, &vs_ab,
+    );
+    (
+        mat_a.into_pyarray(py).unbind(),
+        mat_b.into_pyarray(py).unbind(),
     )
 }
 
 /// 在父模块中注册 `ks` 子模块。
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(parent_module.py(), "ks")?;
-    m.add_class::<RKS>()?;
-    m.add_class::<RKSResult>()?;
-    m.add_class::<UKS>()?;
-    m.add_class::<UKSResult>()?;
+    m.add_class::<DFT>()?;
+    m.add_class::<DftRes>()?;
     m.add_class::<GridBlock>()?;
-    m.add_class::<SpinRho>()?;
-    m.add("B3LYP_EXACT_X", rswfn::qmcal::ks::B3LYP_EXACT_X)?;
+    m.add_class::<RksRho>()?;
+    m.add_class::<UksRho>()?;
+    m.add_class::<Spin>()?;
+    m.add("MAX_MEM", rswfn_api::qmcal::ks::MAX_MEM)?;
+    m.add("MAX_SCF", rswfn_api::qmcal::ks::MAX_SCF)?;
+    m.add("SCREEN", rswfn_api::qmcal::ks::SCREEN)?;
+    m.add_function(wrap_pyfunction!(ato_wfn_car, &m)?)?;
+    m.add_function(wrap_pyfunction!(ato_wfn_raw, &m)?)?;
     m.add_function(wrap_pyfunction!(rks_ele_eng, &m)?)?;
     m.add_function(wrap_pyfunction!(uks_ele_eng, &m)?)?;
+    m.add_function(wrap_pyfunction!(rks_rho_eao, &m)?)?;
+    m.add_function(wrap_pyfunction!(rks_xc_eng, &m)?)?;
+    m.add_function(wrap_pyfunction!(rks_xcmat_eao, &m)?)?;
+    m.add_function(wrap_pyfunction!(uks_rho_eao, &m)?)?;
+    m.add_function(wrap_pyfunction!(uks_xc_eng, &m)?)?;
+    m.add_function(wrap_pyfunction!(uks_xcmat_eao, &m)?)?;
     parent_module.add_submodule(&m)
 }

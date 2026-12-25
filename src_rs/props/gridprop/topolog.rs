@@ -1,6 +1,6 @@
 use crate::base::Mole;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 拓扑分析计算器
 ///
@@ -13,8 +13,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::gridprop::topolog::Calculator<'_> {
-        rswfn::props::gridprop::topolog::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::gridprop::topolog::Calculator<'_> {
+        rswfn_api::props::gridprop::topolog::Calculator::new(&self.mole.core)
     }
 }
 
@@ -35,7 +35,7 @@ impl TopoFunc {
     /// # 返回
     /// 格点上的函数值及其导数
     pub fn __call__(&self, grid: [f64; 3]) -> crate::props::gridprop::GridVals {
-        let caler = rswfn::props::gridprop::topolog::Calculator::new(&self.mole.core);
+        let caler = rswfn_api::props::gridprop::topolog::Calculator::new(&self.mole.core);
         let func = caler.get_func(&self.name);
         crate::props::gridprop::wrap_gridvals(func(&grid))
     }

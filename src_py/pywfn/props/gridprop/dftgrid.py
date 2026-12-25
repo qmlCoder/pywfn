@@ -4,8 +4,6 @@
 镜像自 Rust 模块 `src_rs/gridprop/dftgrid.rs` 的结构，不包含实际代码逻辑。
 """
 
-from typing import Tuple
-
 from numpy import ndarray
 
 from pywfn import _core
@@ -18,19 +16,19 @@ class Calculator:
         self.core = _core.props.gridprop.dftgrid.Calculator(mole.core)  # type: ignore
 
     def atm_grids(
-        self, iatm: int, nrad: int, fsph: int
-    ) -> tuple[list[list[float]], list[float]]:
-        """计算指定原子的 DFT 格点坐标及权重。
+        self, iatm: int, nrad: int, lsph: int
+    ) -> tuple[ndarray, ndarray, ndarray]:
+        """计算指定原子的 DFT 格点坐标、权重与径向半径。
 
         Args:
             iatm: 原子索引（从 0 开始）
             nrad: 径向格点数量
-            fsph: 球面格点函数编号，控制球面积分精度
+            lsph: 球面格点等级（`datas.lebedev.NSPH` 的下标）
 
         Returns:
-            (格点坐标, 格点权重) 二元组
+            (格点坐标, 格点权重, 各格点径向半径) 三元组
         """
-        return self.core.atm_grids(iatm, nrad, fsph)
+        return self.core.atm_grids(iatm, nrad, lsph)
 
     def a2m_weits(
         self,
@@ -50,22 +48,24 @@ class Calculator:
         """
         return self.core.a2m_weits(iatm, atm_grids, atm_weits)
 
-    def mol_grids(self, nrad: int, nsph: int) -> Tuple[ndarray, ndarray]:
+    def mol_grids(
+        self, nrad: int, lsph: int
+    ) -> tuple[ndarray, ndarray, list[int], ndarray]:
         """计算整个分子的 DFT 格点及权重。
 
         遍历所有原子生成径向-球面格点，计算 Becke 权重后合并为分子格点。
 
         Args:
             nrad: 径向格点数量
-            nsph: 球面格点数量 可选值为: 6, 14, 26, 38, 50, 74, 86, 110, 146, 170, 194, 230, 266, 302, 350, 434, 590
+            lsph: 球面格点等级（`datas.lebedev.NSPH` 的下标，例如 74 对应 302 点）
 
         Returns:
-            (分子格点坐标, 分子格点权重) 二元组
-            坐标数组形状为 (N, 3)，权重数组形状为 (N,)
+            (分子格点坐标, 分子格点权重, 格点所属原子索引, 格点径向半径) 四元组
+            坐标数组形状为 (N, 3)，权重与半径数组形状为 (N,)
         """
-        return self.core.mol_grids(nrad, nsph)
+        return self.core.mol_grids(nrad, lsph)
 
-    def frag_grids(self, frag: list[int]) -> tuple[list[list[float]], list[float]]:
+    def frag_grids(self, frag: list[int]) -> tuple[ndarray, ndarray]:
         """计算分子片段（指定原子集合）的 DFT 格点及权重。
 
         Args:
@@ -76,85 +76,23 @@ class Calculator:
         """
         return self.core.frag_grids(frag)
 
-    def atm_grids_p(
-        self, iatm: int, nrad: int, nsph: int, prune: bool = True
-    ) -> tuple[ndarray, list[float]]:
-        """计算指定原子的 DFT 格点（可裁剪）
-
-        Args:
-            iatm: 原子索引（从 0 开始）
-            nrad: 径向格点数量
-            nsph: 球面格点数量
-            prune: 是否裁剪
-
-        Returns:
-            (格点坐标, 格点权重) 二元组
-        """
-        return self.core.atm_grids_p(iatm, nrad, nsph, prune)
-
-    def atm_grids_meta(
-        self, iatm: int, nrad: int, nsph: int, prune: bool = True
-    ) -> tuple[ndarray, list[float], list[float]]:
-        """计算指定原子的 DFT 格点及其元信息
-
-        Args:
-            iatm: 原子索引（从 0 开始）
-            nrad: 径向格点数量
-            nsph: 球面格点数量
-            prune: 是否裁剪
-
-        Returns:
-            (格点坐标, 格点权重, 元信息) 三元组
-        """
-        return self.core.atm_grids_meta(iatm, nrad, nsph, prune)
-
     def elm_grids(
-        self, nuc: int, nrad: int, nsph: int
+        self, nuc: int, nrad: int, lsph: int
     ) -> tuple[ndarray, list[float]]:
         """按元素类型计算 DFT 格点
 
         Args:
             nuc: 原子序数
             nrad: 径向格点数量
-            nsph: 球面格点数量
+            lsph: 球面格点等级（`datas.lebedev.NSPH` 的下标）
 
         Returns:
             (格点坐标, 格点权重) 二元组
         """
-        return self.core.elm_grids(nuc, nrad, nsph)
-
-    def mol_grids_p(
-        self, nrad: int, fsph: int, prune: bool = True
-    ) -> tuple[ndarray, list[float]]:
-        """计算整个分子的 DFT 格点（可裁剪）
-
-        Args:
-            nrad: 径向格点数量
-            fsph: 球面格点因子
-            prune: 是否裁剪
-
-        Returns:
-            (格点坐标, 格点权重) 二元组
-        """
-        return self.core.mol_grids_p(nrad, fsph, prune)
-
-    def mol_grids_meta(
-        self, nrad: int, fsph: int, prune: bool = True
-    ) -> tuple[ndarray, list[float], list[int], list[float]]:
-        """计算整个分子的 DFT 格点及其元信息
-
-        Args:
-            nrad: 径向格点数量
-            fsph: 球面格点因子
-            prune: 是否裁剪
-
-        Returns:
-            (格点坐标, 格点权重, 原子索引, 元信息) 四元组
-        """
-        return self.core.mol_grids_meta(nrad, fsph, prune)
+        return self.core.elm_grids(nuc, nrad, lsph)
 
 
-def rad_grids(R: float, nrad: int) -> tuple[list[float], list[float]]:
+def rad_grids(R: float, nrad: int) -> tuple[ndarray, ndarray]:
     """计算 DFT 原子径向格点及其权重。
 
     Args:
@@ -165,17 +103,3 @@ def rad_grids(R: float, nrad: int) -> tuple[list[float], list[float]]:
         (径向格点, 径向权重) 二元组
     """
     return _core.props.gridprop.dftgrid.rad_grids(R, nrad)  # type: ignore
-
-
-def sph_grids(
-    nsph: int,
-) -> tuple[ndarray, ndarray]:
-    """计算 DFT 球面格点及其权重。
-
-    Args:
-        nsph: 球面格点数量 可选值为 6, 14, 26, 38, 50, 74, 86, 110, 146, 170, 194, 230, 266, 302, 350, 434, 590
-
-    Returns:
-        (球面格点, 球面权重) 二元组
-    """
-    return _core.props.gridprop.dftgrid.sph_grids(nsph)  # type: ignore

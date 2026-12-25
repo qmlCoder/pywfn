@@ -1,14 +1,14 @@
 use numpy::{IntoPyArray, PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
 
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Mole, Vec3};
 
 #[pyclass(from_py_object)]
 #[derive(Clone)]
 pub struct Stm {
-    pub core: rswfn::base::Stm,
+    pub core: rswfn_api::base::Stm,
 }
 
 #[pymethods]
@@ -22,7 +22,7 @@ impl Stm {
     #[new]
     pub fn new(ex: [f64; 3], ey: [f64; 3], ez: [f64; 3]) -> PyResult<Self> {
         Ok(Self {
-            core: rswfn::base::Stm::new(ex, ey, ez),
+            core: rswfn_api::base::Stm::new(ex, ey, ez),
         })
     }
 
@@ -34,7 +34,7 @@ impl Stm {
     /// - `ez`: 矩阵第三行（Z轴方向）
     pub fn set(&mut self, ex: [f64; 3], ey: [f64; 3], ez: [f64; 3]) {
         // 必须整体重建，否则 mat/non 不会随 ex/ey/ez 一起更新
-        self.core = rswfn::base::Stm::new(ex, ey, ez);
+        self.core = rswfn_api::base::Stm::new(ex, ey, ez);
     }
 
     /// 获取矩阵第一行向量
@@ -78,7 +78,7 @@ impl Stm {
     #[staticmethod]
     pub fn blank() -> Self {
         Self {
-            core: rswfn::base::Stm::blank(),
+            core: rswfn_api::base::Stm::blank(),
         }
     }
 
@@ -95,7 +95,7 @@ impl Stm {
     pub fn from_mat(mat: Bound<'_, PyArray2<f64>>) -> Self {
         let mat = mat.readonly().as_array().to_owned();
         Self {
-            core: rswfn::base::Stm::from_mat(mat),
+            core: rswfn_api::base::Stm::from_mat(mat),
         }
     }
 
@@ -129,7 +129,7 @@ impl Stm {
     #[staticmethod]
     pub fn rand_ex(ex: [f64; 3]) -> Self {
         Self {
-            core: rswfn::base::Stm::rand_ex(ex),
+            core: rswfn_api::base::Stm::rand_ex(ex),
         }
     }
 
@@ -140,14 +140,14 @@ impl Stm {
     #[staticmethod]
     pub fn rand_ez(ez: [f64; 3]) -> Self {
         Self {
-            core: rswfn::base::Stm::rand_ez(ez),
+            core: rswfn_api::base::Stm::rand_ez(ez),
         }
     }
 }
 
 #[pyclass]
 pub struct Atom {
-    core: rswfn::base::Atom,
+    core: rswfn_api::base::Atom,
 }
 
 #[pymethods]
@@ -180,7 +180,7 @@ impl Atom {
 #[derive(Clone)]
 #[pyclass(from_py_object)]
 pub struct Atoms {
-    pub core: rswfn::base::Atoms,
+    pub core: rswfn_api::base::Atoms,
 }
 
 #[pymethods]
@@ -194,7 +194,7 @@ impl Atoms {
     #[new]
     pub fn new(atms: Vec<usize>, xyzs: Vec<[f64; 3]>, crgs: Vec<f64>) -> PyResult<Self> {
         Ok(Self {
-            core: rswfn::base::Atoms::new(&atms, &xyzs, &crgs),
+            core: rswfn_api::base::Atoms::new(&atms, &xyzs, &crgs),
         })
     }
 

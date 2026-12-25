@@ -1,10 +1,10 @@
 use pyo3::prelude::*;
 
-use rswfn;
+use rswfn_api;
 
 #[pyclass]
 struct Tool {
-    core: rswfn::tools::log::Tool,
+    core: rswfn_api::tools::log::Tool,
 }
 
 #[pymethods]
@@ -16,7 +16,7 @@ impl Tool {
     #[new]
     fn new() -> Tool {
         Tool {
-            core: rswfn::tools::log::Tool::new(),
+            core: rswfn_api::tools::log::Tool::new(),
         }
     }
 

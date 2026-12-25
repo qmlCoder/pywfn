@@ -12,8 +12,7 @@ from pywfn import _core
 from pywfn.base.atoms import Atoms
 from pywfn.base.basis import Basis
 from pywfn.base.coefs import Coefs
-from pywfn.reader import GauJob, Nics, Vibe
-from pywfn.reader import _wrap_atoms, _wrap_gau_job, _wrap_vibe
+from pywfn.reader import GauJob, Nics, Vibe, _wrap_atoms, _wrap_gau_job, _wrap_vibe
 
 
 class LogReader:  # type: ignore

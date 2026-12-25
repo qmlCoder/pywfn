@@ -1,8 +1,9 @@
 """
 Kohn-Sham（DFT）计算
 
-对应 rswfn 的 `qmcal::ks` 模块，提供闭壳层（RKS）与自旋极化（UKS）
-Kohn-Sham 自洽场计算、数值积分格点相关数据结构，以及由矩阵计算电子能量的工具函数。
+对应 rswfn 的 `qmcal::ks` 模块，提供统一的 Kohn-Sham 自洽场计算器 `DFT`
+（通过 `Spin.Rks` / `Spin.Uks` 选择闭壳层或自旋极化路径）、格点与密度
+数据结构，以及由矩阵计算电子能量、由格点值计算密度与交换相关矩阵的工具函数。
 """
 
 from dataclasses import dataclass
@@ -11,67 +12,22 @@ import numpy as np
 from numpy.typing import NDArray
 
 from pywfn import _core
-from pywfn.base.mole import Mole
+from pywfn.base import Ato, Atoms, Basis, Coefs, Mole
+from pywfn.qmcal.guess import Guess
 
-B3LYP_EXACT_X: float = _core.qmcal.ks.B3LYP_EXACT_X  # type: ignore
-"""B3LYP 泛函中精确交换（Hartree-Fock 交换）的混合系数"""
-
-
-@dataclass
-class RKSResult:
-    """闭壳层 Kohn-Sham（DFT）计算结果"""
-
-    ele_eng: float
-    """电子能量（含交换相关能）"""
-    xc_eng: float
-    """交换相关能"""
-    nuc_eng: float
-    """核-核排斥能"""
-    converged: bool
-    """是否自洽收敛"""
-    niter: int
-    """实际迭代次数"""
-    delta_eng: float
-    """最后一次迭代的能量变化"""
-    form: str
-    """实际使用的积分形式（"sph" 或 "car"）"""
-    ngrid: int
-    """数值积分格点数量"""
-
-    @property
-    def total_eng(self) -> float:
-        """分子总能量（电子能量 + 核排斥能）"""
-        return self.ele_eng + self.nuc_eng
+MAX_MEM: int = _core.qmcal.ks.MAX_MEM  # type: ignore
+"""双电子积分块允许占用的默认最大内存（字节）"""
+MAX_SCF: int = _core.qmcal.ks.MAX_SCF  # type: ignore
+"""默认最大 SCF 迭代次数"""
+SCREEN: float = _core.qmcal.ks.SCREEN  # type: ignore
+"""默认 Schwarz 筛选阈值"""
 
 
-@dataclass
-class UKSResult:
-    """自旋极化（开壳层）Kohn-Sham（DFT）计算结果"""
+class Spin:
+    """自旋类型：闭壳层（`Spin.Rks`）或自旋极化（`Spin.Uks`）"""
 
-    ele_eng: float
-    xc_eng: float
-    nuc_eng: float
-    converged: bool
-    niter: int
-    delta_eng: float
-    form: str
-    ngrid: int
-    nela: int
-    """α 电子数"""
-    nelb: int
-    """β 电子数"""
-    spin_sq: float
-    """⟨S²⟩ 期望值"""
-
-    @property
-    def total_eng(self) -> float:
-        """分子总能量（电子能量 + 核排斥能）"""
-        return self.ele_eng + self.nuc_eng
-
-    @property
-    def multip(self) -> int:
-        """自旋多重度 2S + 1"""
-        return self.nela - self.nelb + 1
+    Rks = _core.qmcal.ks.Spin.Rks  # type: ignore
+    Uks = _core.qmcal.ks.Spin.Uks  # type: ignore
 
 
 class GridBlock:
@@ -86,10 +42,19 @@ class GridBlock:
         atm: 该分块所属的原子索引
         rmin: 分块内离原子核的最近距离
         rmax: 分块内离原子核的最远距离
+        eaos: 块内值得计算的原子轨道下标列表
     """
 
-    def __init__(self, p0: int, p1: int, atm: int, rmin: float, rmax: float) -> None:
-        self.core = _core.qmcal.ks.GridBlock(p0, p1, atm, rmin, rmax)  # type: ignore
+    def __init__(
+        self,
+        p0: int,
+        p1: int,
+        atm: int,
+        rmin: float,
+        rmax: float,
+        eaos: list[int],
+    ) -> None:
+        self.core = _core.qmcal.ks.GridBlock(p0, p1, atm, rmin, rmax, eaos)  # type: ignore
 
     @property
     def p0(self) -> int:
@@ -116,21 +81,61 @@ class GridBlock:
         """分块内离原子核的最远距离"""
         return self.core.rmax
 
+    @property
+    def eaos(self) -> list[int]:
+        """块内值得计算的原子轨道下标列表"""
+        return self.core.eaos
+
+    @staticmethod
+    def batch_size(nato: int) -> int:
+        """给定原子轨道数时建议的每块格点数
+
+        Args:
+            nato: 原子轨道数量
+
+        Returns:
+            int: 建议的每块格点数
+        """
+        return _core.qmcal.ks.GridBlock.batch_size(nato)  # type: ignore
+
     def __repr__(self) -> str:
         return self.core.__repr__()
 
 
-class SpinRho:
-    """自旋极化电子密度
-
-    保存 α/β 电子密度、它们对坐标的梯度，以及梯度的各种内积
-    （σ_aa、σ_bb、σ_ab），供 GGA 类泛函使用。
+class RksRho:
+    """闭壳层（RKS）格点密度结果
 
     Args:
-        core: 底层 `_core` 的 SpinRho 对象
+        core: 底层 `_core.qmcal.ks.RksRho` 对象
     """
 
-    def __init__(self, core: "_core.qmcal.ks.SpinRho") -> None:
+    def __init__(self, core: "_core.qmcal.ks.RksRho") -> None:  # type: ignore
+        self.core = core
+
+    @property
+    def rho(self) -> list[float]:
+        """各格点电子密度"""
+        return self.core.rho
+
+    @property
+    def grad(self) -> NDArray[np.float64]:
+        """各格点密度梯度，形状为 (ngrid, 3)"""
+        return self.core.grad
+
+    @property
+    def sigma(self) -> list[float]:
+        """各格点 |∇ρ|²"""
+        return self.core.sigma
+
+
+class UksRho:
+    """自旋极化（UKS）格点密度结果
+
+    Args:
+        core: 底层 `_core.qmcal.ks.UksRho` 对象
+    """
+
+    def __init__(self, core: "_core.qmcal.ks.UksRho") -> None:  # type: ignore
         self.core = core
 
     @property
@@ -154,188 +159,318 @@ class SpinRho:
         return self.core.grad_b
 
     @property
-    def saa(self) -> list[float]:
+    def sigma_aa(self) -> list[float]:
         """α 密度梯度内积 `∇ρ_α · ∇ρ_α`"""
-        return self.core.saa
+        return self.core.sigma_aa
 
     @property
-    def sbb(self) -> list[float]:
+    def sigma_bb(self) -> list[float]:
         """β 密度梯度内积 `∇ρ_β · ∇ρ_β`"""
-        return self.core.sbb
+        return self.core.sigma_bb
 
     @property
-    def sab(self) -> list[float]:
+    def sigma_ab(self) -> list[float]:
         """α/β 密度梯度交叉内积 `∇ρ_α · ∇ρ_β`"""
-        return self.core.sab
-
-    def __repr__(self) -> str:
-        return self.core.__repr__()
+        return self.core.sigma_ab
 
 
-class RKS:
-    """闭壳层 Kohn-Sham（DFT）计算器
+@dataclass
+class DftRes:
+    """KS-DFT 计算结果（RKS / UKS 共用）"""
+
+    ele_eng: float
+    """电子能量（包含交换相关能）"""
+    xc_eng: float
+    """交换相关能"""
+    nuc_eng: float
+    """核-核排斥能"""
+    func: "_core.rsxcs.XcFunc"  # type: ignore
+    """交换相关泛函"""
+    converged: bool
+    """是否自洽收敛"""
+    niter: int
+    """实际迭代次数"""
+    delta_eng: float
+    """最后一次迭代的能量变化（Hartree）"""
+    coefs: Coefs
+    """分子轨道系数"""
+    basis: Basis
+    """与系数形式一致的基组"""
+    form: str
+    """实际使用的积分形式"""
+    ngrid: int
+    """数值积分格点数量"""
+    times: list[float]
+    """各阶段耗时（秒），依次为 [单电子积分, 双电子积分, SCF 迭代, J/K 构造, 格点部分]"""
+    spin_sq: float
+    """⟨S²⟩ 期望值；闭壳层为 0"""
+
+    @property
+    def total_eng(self) -> float:
+        """分子总能量（电子能量 + 核排斥能）"""
+        return self.ele_eng + self.nuc_eng
+
+    @property
+    def time_int1e(self) -> float:
+        """单电子积分耗时（秒）"""
+        return self.times[0]
+
+    @property
+    def time_int2e(self) -> float:
+        """双电子积分耗时（秒）"""
+        return self.times[1]
+
+    @property
+    def time_scf(self) -> float:
+        """自洽场迭代总耗时（秒）"""
+        return self.times[2]
+
+    @property
+    def time_jk(self) -> float:
+        """构建 J/K 矩阵耗时（秒）"""
+        return self.times[3]
+
+    @property
+    def time_grid(self) -> float:
+        """数值积分耗时（秒）"""
+        return self.times[4]
+
+
+class DFT:
+    """Kohn-Sham（DFT）计算器
 
     Args:
         mole: 分子对象，需带有基组信息
-        func: 泛函名，如 "b3lyp"、"pbe0"，可由 `pywfn.rsxcs.supported_names` 查询
+        func: 泛函对象（`pywfn.rsxcs.XcFunc` 的成员）或泛函名称字符串
+        nrad: 径向格点数
+        nsph: 球面格点数
+        prune: 是否对格点做裁剪
+        guess: SCF 初猜方法（`pywfn.qmcal.guess.Guess` 的成员）
+        spin: 自旋类型（`Spin.Rks` 或 `Spin.Uks`）
     """
 
-    def __init__(self, mole: Mole, func: str) -> None:
+    def __init__(
+        self,
+        mole: Mole,
+        func: object,
+        nrad: int,
+        nsph: int,
+        prune: bool,
+        guess: object,
+        spin: object,
+    ) -> None:
+        from pywfn.rsxcs import _resolve
+
         self.mole = mole
-        self.core = _core.qmcal.ks.RKS(mole.core, func)  # type: ignore
+        self.core = _core.qmcal.ks.DFT(  # type: ignore
+            mole.core, _resolve(func), nrad, nsph, prune, guess, spin
+        )
 
     @classmethod
-    def with_grid(cls, mole: Mole, radial: int, angular: int, func: str) -> "RKS":
-        """用指定的径向/球面格点数创建计算器
+    def new_rks(
+        cls,
+        mole: Mole,
+        func: object,
+        nrad: int,
+        nsph: int,
+        prune: bool,
+        guess: object,
+    ) -> "DFT":
+        """创建闭壳层（RKS）Kohn-Sham 计算器
 
         Args:
             mole: 分子对象
-            radial: 径向格点数
-            angular: 球面格点数
-            func: 泛函名
-
-        Returns:
-            RKS: 闭壳层 KS 计算器
-        """
-        obj = cls.__new__(cls)
-        obj.mole = mole
-        obj.core = _core.qmcal.ks.RKS.with_grid(mole.core, radial, angular, func)  # type: ignore
-        return obj
-
-    @classmethod
-    def with_grid_prune(
-        cls, mole: Mole, radial: int, angular: int, func: str, prune: bool
-    ) -> "RKS":
-        """用指定的格点数创建计算器，并指定是否裁剪格点
-
-        Args:
-            mole: 分子对象
-            radial: 径向格点数
-            angular: 球面格点数
-            func: 泛函名
+            func: 泛函对象或名称字符串
+            nrad: 径向格点数
+            nsph: 球面格点数
             prune: 是否对格点做裁剪
+            guess: SCF 初猜方法
 
         Returns:
-            RKS: 闭壳层 KS 计算器
+            DFT: Kohn-Sham 计算器
         """
+        from pywfn.rsxcs import _resolve
+
         obj = cls.__new__(cls)
         obj.mole = mole
-        obj.core = _core.qmcal.ks.RKS.with_grid_prune(  # type: ignore
-            mole.core, radial, angular, func, prune
+        obj.core = _core.qmcal.ks.DFT.new_rks(  # type: ignore
+            mole.core, _resolve(func), nrad, nsph, prune, guess
         )
         return obj
 
     @classmethod
-    def from_name(cls, mole: Mole, name: str) -> "RKS | None":
-        """按泛函名创建计算器（默认格点）
+    def new_uks(
+        cls,
+        mole: Mole,
+        func: object,
+        nrad: int,
+        nsph: int,
+        prune: bool,
+        guess: object,
+    ) -> "DFT":
+        """创建自旋极化（UKS）Kohn-Sham 计算器
 
         Args:
             mole: 分子对象
-            name: 泛函名，如 "b3lyp"
+            func: 泛函对象或名称字符串
+            nrad: 径向格点数
+            nsph: 球面格点数
+            prune: 是否对格点做裁剪
+            guess: SCF 初猜方法
 
         Returns:
-            RKS | None: 泛函名无效时返回 None
+            DFT: Kohn-Sham 计算器
         """
-        core = _core.qmcal.ks.RKS.from_name(mole.core, name)  # type: ignore
-        if core is None:
-            return None
+        from pywfn.rsxcs import _resolve
+
         obj = cls.__new__(cls)
         obj.mole = mole
-        obj.core = core
+        obj.core = _core.qmcal.ks.DFT.new_uks(  # type: ignore
+            mole.core, _resolve(func), nrad, nsph, prune, guess
+        )
         return obj
 
-    def run(self) -> RKSResult:
-        """执行自洽场计算
+    def eao_stats(self) -> tuple[int, float, int]:
+        """显著 AO 路径的统计信息
 
         Returns:
-            RKSResult: 计算结果
+            tuple[int, float, int]: `(块数, 平均每块 AO 数, 最大每块 AO 数)`
         """
-        r = self.core.run()
-        return RKSResult(
-            ele_eng=r.ele_eng,
-            xc_eng=r.xc_eng,
-            nuc_eng=r.nuc_eng,
-            converged=r.converged,
-            niter=r.niter,
-            delta_eng=r.delta_eng,
-            form=r.form,
-            ngrid=r.ngrid,
+        return self.core.eao_stats()
+
+    def calc_rho(self, dmat: NDArray[np.float64]) -> RksRho:
+        """计算所有格点处的电子密度、密度梯度与 `|∇ρ|²`
+
+        Args:
+            dmat: 密度矩阵，形状为 (nato, nato)
+
+        Returns:
+            RksRho: 格点密度结果
+        """
+        return RksRho(self.core.calc_rho(dmat))
+
+    def calc_xcmat(
+        self,
+        vrhos: list[float] | NDArray[np.float64],
+        vsigmas: list[float] | NDArray[np.float64],
+        rho1s: list[list[float]] | NDArray[np.float64],
+    ) -> NDArray[np.float64]:
+        """由格点上的交换相关势构造交换相关矩阵
+
+        Args:
+            vrhos: 各格点 `v_ρ`
+            vsigmas: 各格点 `v_σ`
+            rho1s: 各格点密度梯度，形状为 (ngrid, 3)
+
+        Returns:
+            NDArray[np.float64]: 交换相关矩阵，形状为 (nato, nato)
+        """
+        rho1s_list = np.asarray(rho1s, dtype=np.float64).reshape(-1, 3).tolist()
+        return self.core.calc_xcmat(
+            np.asarray(vrhos, dtype=np.float64).tolist(),
+            np.asarray(vsigmas, dtype=np.float64).tolist(),
+            rho1s_list,
         )
-
-    def nuc_eng(self) -> float:
-        """计算核-核排斥能
-
-        Returns:
-            float: 核-核排斥能（Hartree）
-        """
-        return self.core.nuc_eng()
-
-    def ao_stats(self) -> tuple[int, float, int]:
-        """原子轨道统计信息
-
-        Returns:
-            tuple[int, float, int]: `(屏幕后有效原子轨道数, 最大系数绝对值, 原始原子轨道数)`
-        """
-        return self.core.ao_stats()
-
-    def calc_rho(
-        self, dmat: NDArray[np.float64]
-    ) -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
-        """在数值积分格点上计算电子密度及其梯度
-
-        Args:
-            dmat: 密度矩阵，形状为 (nato, nato)
-
-        Returns:
-            tuple: `(格点密度, 格点梯度, 格点密度梯度平方)`，梯度形状为 (ngrid, 3)
-        """
-        return self.core.calc_rho(dmat)
-
-    def xc_eng(self, dmat: NDArray[np.float64]) -> float:
-        """计算交换相关能
-
-        Args:
-            dmat: 密度矩阵，形状为 (nato, nato)
-
-        Returns:
-            float: 交换相关能（Hartree）
-        """
-        return self.core.xc_eng(dmat)
 
     def grid_ele(self, dmat: NDArray[np.float64]) -> float:
-        """计算电子在数值积分格点上的静电相互作用能
+        """给定密度矩阵，返回格点上积分得到的电子数
 
         Args:
             dmat: 密度矩阵，形状为 (nato, nato)
 
         Returns:
-            float: 格点贡献的电子能量（Hartree）
+            float: 格点积分得到的电子数
         """
         return self.core.grid_ele(dmat)
 
+    def run(self) -> DftRes:
+        """执行 KS-DFT 自洽场计算
+
+        Returns:
+            DftRes: 计算结果
+        """
+        r = self.core.run()
+        # 由计算结果重建分子对象，得到绑定到该分子的系数与基组包装
+        res_mole = Mole.build(
+            self.mole.atoms, self.mole.basis, Coefs(r.coefs, self.mole)
+        )
+        return DftRes(
+            ele_eng=r.ele_eng,
+            xc_eng=r.xc_eng,
+            nuc_eng=r.nuc_eng,
+            func=r.func,
+            converged=r.converged,
+            niter=r.niter,
+            delta_eng=r.delta_eng,
+            coefs=Coefs(r.coefs, res_mole),
+            basis=Basis(r.basis, res_mole),
+            form=r.form,
+            ngrid=r.ngrid,
+            times=r.times,
+            spin_sq=r.spin_sq,
+        )
+
+    def calc_rho_spin(
+        self, dmat_a: NDArray[np.float64], dmat_b: NDArray[np.float64]
+    ) -> UksRho:
+        """计算所有格点处的 α/β 密度、梯度与梯度内积
+
+        Args:
+            dmat_a: α 密度矩阵
+            dmat_b: β 密度矩阵
+
+        Returns:
+            UksRho: 自旋极化格点密度结果
+        """
+        return UksRho(self.core.calc_rho_spin(dmat_a, dmat_b))
+
+    def spin_sq(
+        self,
+        dmat_a: NDArray[np.float64],
+        dmat_b: NDArray[np.float64],
+        smat: NDArray[np.float64],
+    ) -> float:
+        """计算 `⟨S²⟩ = s_z(s_z+1) + n_β − Tr(D_α S D_β S)`
+
+        Args:
+            dmat_a: α 密度矩阵
+            dmat_b: β 密度矩阵
+            smat: 重叠矩阵
+
+        Returns:
+            float: ⟨S²⟩ 期望值
+        """
+        return self.core.spin_sq(dmat_a, dmat_b, smat)
+
     @property
-    def func(self) -> str:
-        """泛函名称"""
+    def mole(self) -> Mole:
+        """分子对象"""
+        return self._mole
+
+    @mole.setter
+    def mole(self, value: Mole) -> None:
+        self._mole = value
+
+    @property
+    def func(self):
+        """交换相关泛函"""
         return self.core.func
 
-    @property
-    def int_form(self) -> str:
-        """积分形式（"sph" 或 "car"）"""
-        return self.core.int_form
+    @func.setter
+    def func(self, value: object) -> None:
+        from pywfn.rsxcs import _resolve
 
-    @int_form.setter
-    def int_form(self, value: str) -> None:
-        self.core.int_form = value
+        self.core.func = _resolve(value)
 
     @property
-    def radial(self) -> int:
+    def nrad(self) -> int:
         """径向格点数"""
-        return self.core.radial
+        return self.core.nrad
 
     @property
-    def angular(self) -> int:
+    def nsph(self) -> int:
         """球面格点数"""
-        return self.core.angular
+        return self.core.nsph
 
     @property
     def max_iter(self) -> int:
@@ -377,12 +512,12 @@ class RKS:
 
     @property
     def chi0(self) -> NDArray[np.float64]:
-        """原子轨道在格点上的取值"""
+        """原子轨道在格点上的取值（展平）"""
         return self.core.chi0
 
     @property
     def chi1(self) -> NDArray[np.float64]:
-        """原子轨道在格点上的梯度分量"""
+        """原子轨道在格点上的梯度分量（展平）"""
         return self.core.chi1
 
     @property
@@ -404,147 +539,95 @@ class RKS:
         self.core.max_mem = value
 
     @property
-    def ao_cut(self) -> float:
-        """原子轨道在格点上的截断阈值"""
-        return self.core.ao_cut
+    def atm_dist(self) -> list[float]:
+        """各原子间距"""
+        return self.core.atm_dist
 
-    @ao_cut.setter
-    def ao_cut(self, value: float) -> None:
-        self.core.ao_cut = value
+    @property
+    def ato_atms(self) -> list[int]:
+        """每个原子轨道所属的原子索引"""
+        return self.core.ato_atms
+
+    @property
+    def ato_rads(self) -> list[float]:
+        """每个原子轨道的有效半径"""
+        return self.core.ato_rads
+
+    @property
+    def atm_atos(self) -> list[list[int]]:
+        """每个原子拥有的原子轨道索引"""
+        return self.core.atm_atos
+
+    @property
+    def grid_atm(self) -> list[int]:
+        """每个格点所属的原子索引"""
+        return self.core.grid_atm
+
+    @property
+    def grid_dis(self) -> list[float]:
+        """每个格点离所属原子的距离"""
+        return self.core.grid_dis
+
+    @property
+    def blocks(self) -> list[GridBlock]:
+        """格点分块信息"""
+        result: list[GridBlock] = []
+        for core in self.core.blocks:
+            block = GridBlock.__new__(GridBlock)
+            block.core = core
+            result.append(block)
+        return result
+
+    @property
+    def guess(self):
+        """SCF 初猜方法"""
+        return self.core.guess
+
+    @guess.setter
+    def guess(self, value) -> None:
+        self.core.guess = value
+
+    @property
+    def spin(self):
+        """自旋类型"""
+        return self.core.spin
+
+    @spin.setter
+    def spin(self, value) -> None:
+        self.core.spin = value
 
 
-class UKS:
-    """自旋极化（开壳层）Kohn-Sham（DFT）计算器
+def ato_wfn_car(
+    atoms: Atoms, ato: Ato, grid: list[float] | NDArray[np.float64]
+) -> tuple[float, list[float]]:
+    """计算单个笛卡尔原子轨道在某格点处的取值与一阶导数
 
     Args:
-        mole: 分子对象，需带有基组信息
-        func: 泛函名，如 "b3lyp"、"pbe0"，可由 `pywfn.rsxcs.supported_names` 查询
+        atoms: 原子集合
+        ato: 原子轨道对象
+        grid: 格点坐标 [x, y, z]
+
+    Returns:
+        tuple[float, list[float]]: `(取值, 梯度)`
     """
+    return _core.qmcal.ks.ato_wfn_car(  # type: ignore
+        atoms.core, ato.core, [float(v) for v in grid]
+    )
 
-    def __init__(self, mole: Mole, func: str) -> None:
-        self.mole = mole
-        self.core = _core.qmcal.ks.UKS(mole.core, func)  # type: ignore
 
-    @classmethod
-    def with_grid(cls, mole: Mole, radial: int, angular: int, func: str) -> "UKS":
-        """用指定的径向/球面格点数创建计算器
+def ato_wfn_raw(
+    mole: Mole, grid: list[float] | NDArray[np.float64]
+) -> tuple[list[float], list[float]]:
+    """计算某个格点处所有原子轨道（raw 形式）的取值与一阶导数
 
-        Args:
-            mole: 分子对象
-            radial: 径向格点数
-            angular: 球面格点数
-            func: 泛函名
+    Args:
+        mole: 分子对象
+        grid: 格点坐标 [x, y, z]
 
-        Returns:
-            UKS: 自旋极化 KS 计算器
-        """
-        obj = cls.__new__(cls)
-        obj.mole = mole
-        obj.core = _core.qmcal.ks.UKS.with_grid(mole.core, radial, angular, func)  # type: ignore
-        return obj
-
-    @classmethod
-    def with_grid_prune(
-        cls, mole: Mole, radial: int, angular: int, func: str, prune: bool
-    ) -> "UKS":
-        """用指定的格点数创建计算器，并指定是否裁剪格点
-
-        Args:
-            mole: 分子对象
-            radial: 径向格点数
-            angular: 球面格点数
-            func: 泛函名
-            prune: 是否对格点做裁剪
-
-        Returns:
-            UKS: 自旋极化 KS 计算器
-        """
-        obj = cls.__new__(cls)
-        obj.mole = mole
-        obj.core = _core.qmcal.ks.UKS.with_grid_prune(  # type: ignore
-            mole.core, radial, angular, func, prune
-        )
-        return obj
-
-    @classmethod
-    def from_name(cls, mole: Mole, name: str) -> "UKS | None":
-        """按泛函名创建计算器（默认格点）
-
-        Args:
-            mole: 分子对象
-            name: 泛函名，如 "b3lyp"
-
-        Returns:
-            UKS | None: 泛函名无效时返回 None
-        """
-        core = _core.qmcal.ks.UKS.from_name(mole.core, name)  # type: ignore
-        if core is None:
-            return None
-        obj = cls.__new__(cls)
-        obj.mole = mole
-        obj.core = core
-        return obj
-
-    def run(self) -> UKSResult:
-        """执行自洽场计算
-
-        Returns:
-            UKSResult: 计算结果
-        """
-        r = self.core.run()
-        return UKSResult(
-            ele_eng=r.ele_eng,
-            xc_eng=r.xc_eng,
-            nuc_eng=r.nuc_eng,
-            converged=r.converged,
-            niter=r.niter,
-            delta_eng=r.delta_eng,
-            form=r.form,
-            ngrid=r.ngrid,
-            nela=r.nela,
-            nelb=r.nelb,
-            spin_sq=r.spin_sq,
-        )
-
-    def nuc_eng(self) -> float:
-        """计算核-核排斥能
-
-        Returns:
-            float: 核-核排斥能（Hartree）
-        """
-        return self.core.nuc_eng()
-
-    def calc_rho_spin(
-        self, dmat_a: NDArray[np.float64], dmat_b: NDArray[np.float64]
-    ) -> SpinRho:
-        """在数值积分格点上计算 α/β 自旋密度及其梯度
-
-        Args:
-            dmat_a: α 密度矩阵，形状为 (nato, nato)
-            dmat_b: β 密度矩阵，形状为 (nato, nato)
-
-        Returns:
-            SpinRho: 自旋密度对象（含密度、梯度及各密度梯度内积）
-        """
-        return SpinRho(self.core.calc_rho_spin(dmat_a, dmat_b))
-
-    @property
-    def base(self) -> RKS:
-        """底层闭壳层 KS 计算器"""
-        obj = RKS.__new__(RKS)
-        obj.mole = self.mole
-        obj.core = self.core.base
-        return obj
-
-    @property
-    def nela(self) -> int:
-        """α 电子数"""
-        return self.core.nela
-
-    @property
-    def nelb(self) -> int:
-        """β 电子数"""
-        return self.core.nelb
+    Returns:
+        tuple[list[float], list[float]]: `(取值列表, 梯度列表)`
+    """
+    return _core.qmcal.ks.ato_wfn_raw(mole.core, [float(v) for v in grid])  # type: ignore
 
 
 def rks_ele_eng(
@@ -602,4 +685,198 @@ def uks_ele_eng(
     """
     return _core.qmcal.ks.uks_ele_eng(  # type: ignore
         dmat, hmat, jmat, dmat_a, dmat_b, kmat_a, kmat_b, exact_x, xc_eng
+    )
+
+
+def rks_rho_eao(
+    chi0: list[float] | NDArray[np.float64],
+    chi1: list[float] | NDArray[np.float64],
+    ngrid: int,
+    nato: int,
+    dmat: NDArray[np.float64],
+    blocks: list[GridBlock],
+) -> RksRho:
+    """由展平的原子轨道取值、梯度与密度矩阵计算闭壳层格点密度
+
+    Args:
+        chi0: 原子轨道在格点上的取值（展平）
+        chi1: 原子轨道在格点上的梯度分量（展平）
+        ngrid: 格点数量
+        nato: 原子轨道数量
+        dmat: 密度矩阵
+        blocks: 格点分块列表
+
+    Returns:
+        RksRho: 格点密度结果
+    """
+    core = _core.qmcal.ks.rks_rho_eao(  # type: ignore
+        np.asarray(chi0, dtype=np.float64).tolist(),
+        np.asarray(chi1, dtype=np.float64).tolist(),
+        ngrid,
+        nato,
+        dmat,
+        [block.core for block in blocks],
+    )
+    return RksRho(core)
+
+
+def rks_xc_eng(
+    rho: RksRho,
+    zk: list[float] | NDArray[np.float64],
+    weits: list[float] | NDArray[np.float64],
+) -> float:
+    """计算闭壳层交换相关能
+
+    Args:
+        rho: 格点密度结果
+        zk: 各格点的交换相关能量密度
+        weits: 格点权重
+
+    Returns:
+        float: 交换相关能（Hartree）
+    """
+    return _core.qmcal.ks.rks_xc_eng(  # type: ignore
+        rho.core,
+        np.asarray(zk, dtype=np.float64).tolist(),
+        np.asarray(weits, dtype=np.float64).tolist(),
+    )
+
+
+def rks_xcmat_eao(
+    chi0: list[float] | NDArray[np.float64],
+    chi1: list[float] | NDArray[np.float64],
+    ngrid: int,
+    weits: list[float] | NDArray[np.float64],
+    vrhos: list[float] | NDArray[np.float64],
+    vsigmas: list[float] | NDArray[np.float64],
+    rho1s: list[list[float]] | NDArray[np.float64],
+    blocks: list[GridBlock],
+) -> NDArray[np.float64]:
+    """由格点上的交换相关势构造闭壳层交换相关矩阵
+
+    Args:
+        chi0: 原子轨道在格点上的取值（展平）
+        chi1: 原子轨道在格点上的梯度分量（展平）
+        ngrid: 格点数量
+        weits: 格点权重
+        vrhos: 各格点 `v_ρ`
+        vsigmas: 各格点 `v_σ`
+        rho1s: 各格点密度梯度，形状为 (ngrid, 3)
+        blocks: 格点分块列表
+
+    Returns:
+        NDArray[np.float64]: 交换相关矩阵
+    """
+    return _core.qmcal.ks.rks_xcmat_eao(  # type: ignore
+        np.asarray(chi0, dtype=np.float64).tolist(),
+        np.asarray(chi1, dtype=np.float64).tolist(),
+        ngrid,
+        np.asarray(weits, dtype=np.float64).tolist(),
+        np.asarray(vrhos, dtype=np.float64).tolist(),
+        np.asarray(vsigmas, dtype=np.float64).tolist(),
+        np.asarray(rho1s, dtype=np.float64).reshape(-1, 3).tolist(),
+        [block.core for block in blocks],
+    )
+
+
+def uks_rho_eao(
+    chi0: list[float] | NDArray[np.float64],
+    chi1: list[float] | NDArray[np.float64],
+    ngrid: int,
+    nato: int,
+    dmat_a: NDArray[np.float64],
+    dmat_b: NDArray[np.float64],
+    blocks: list[GridBlock],
+) -> UksRho:
+    """由展平的原子轨道取值、梯度与密度矩阵计算自旋极化格点密度
+
+    Args:
+        chi0: 原子轨道在格点上的取值（展平）
+        chi1: 原子轨道在格点上的梯度分量（展平）
+        ngrid: 格点数量
+        nato: 原子轨道数量
+        dmat_a: α 密度矩阵
+        dmat_b: β 密度矩阵
+        blocks: 格点分块列表
+
+    Returns:
+        UksRho: 自旋极化格点密度结果
+    """
+    core = _core.qmcal.ks.uks_rho_eao(  # type: ignore
+        np.asarray(chi0, dtype=np.float64).tolist(),
+        np.asarray(chi1, dtype=np.float64).tolist(),
+        ngrid,
+        nato,
+        dmat_a,
+        dmat_b,
+        [block.core for block in blocks],
+    )
+    return UksRho(core)
+
+
+def uks_xc_eng(
+    rho: UksRho,
+    zk: list[float] | NDArray[np.float64],
+    weits: list[float] | NDArray[np.float64],
+) -> float:
+    """计算自旋极化交换相关能
+
+    Args:
+        rho: 自旋极化格点密度结果
+        zk: 各格点的交换相关能量密度
+        weits: 格点权重
+
+    Returns:
+        float: 交换相关能（Hartree）
+    """
+    return _core.qmcal.ks.uks_xc_eng(  # type: ignore
+        rho.core,
+        np.asarray(zk, dtype=np.float64).tolist(),
+        np.asarray(weits, dtype=np.float64).tolist(),
+    )
+
+
+def uks_xcmat_eao(
+    chi0: list[float] | NDArray[np.float64],
+    chi1: list[float] | NDArray[np.float64],
+    ngrid: int,
+    weits: list[float] | NDArray[np.float64],
+    blocks: list[GridBlock],
+    rho: UksRho,
+    vr_a: list[float] | NDArray[np.float64],
+    vr_b: list[float] | NDArray[np.float64],
+    vs_aa: list[float] | NDArray[np.float64],
+    vs_bb: list[float] | NDArray[np.float64],
+    vs_ab: list[float] | NDArray[np.float64],
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """由格点上的交换相关势构造自旋极化交换相关矩阵
+
+    Args:
+        chi0: 原子轨道在格点上的取值（展平）
+        chi1: 原子轨道在格点上的梯度分量（展平）
+        ngrid: 格点数量
+        weits: 格点权重
+        blocks: 格点分块列表
+        rho: 自旋极化格点密度结果
+        vr_a: α 格点势 `v_ρa`
+        vr_b: β 格点势 `v_ρb`
+        vs_aa: `v_σaa`
+        vs_bb: `v_σbb`
+        vs_ab: `v_σab`
+
+    Returns:
+        tuple[NDArray[np.float64], NDArray[np.float64]]: (α 交换相关矩阵, β 交换相关矩阵)
+    """
+    return _core.qmcal.ks.uks_xcmat_eao(  # type: ignore
+        np.asarray(chi0, dtype=np.float64).tolist(),
+        np.asarray(chi1, dtype=np.float64).tolist(),
+        ngrid,
+        np.asarray(weits, dtype=np.float64).tolist(),
+        [block.core for block in blocks],
+        rho.core,
+        np.asarray(vr_a, dtype=np.float64).tolist(),
+        np.asarray(vr_b, dtype=np.float64).tolist(),
+        np.asarray(vs_aa, dtype=np.float64).tolist(),
+        np.asarray(vs_bb, dtype=np.float64).tolist(),
+        np.asarray(vs_ab, dtype=np.float64).tolist(),
     )

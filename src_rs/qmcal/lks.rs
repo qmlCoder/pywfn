@@ -2,15 +2,17 @@ use std::collections::HashMap;
 
 use crate::base::{Mole, Stm};
 use crate::qmcal::ks::grids2array;
+use crate::qmcal::ks::GridBlock;
+use crate::qmcal::guess::Guess;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 局部 π 电子 Kohn-Sham（LKS）计算结果
 #[pyclass]
 pub struct LKSResult {
-    core: rswfn::qmcal::lks::LKSResult,
+    core: rswfn_api::qmcal::lks::LKSResult,
 }
 
 #[pymethods]
@@ -170,6 +172,7 @@ pub struct LKS {
     pub func: String,
     pub grid: (usize, usize),
     pub npi_elec: Option<usize>,
+    pub guess: rswfn_api::qmcal::guess::Guess,
     pub opt_max_iter: Option<usize>,
     pub opt_tol: Option<f64>,
     pub opt_screen: Option<f64>,
@@ -182,12 +185,14 @@ impl LKS {
         func: String,
         grid: (usize, usize),
         npi_elec: Option<usize>,
+        guess: Guess,
     ) -> Self {
         Self {
             mole,
             func,
             grid,
             npi_elec,
+            guess: guess.to_core(),
             opt_max_iter: None,
             opt_tol: None,
             opt_screen: None,
@@ -195,14 +200,15 @@ impl LKS {
         }
     }
 
-    fn caler(&self) -> rswfn::qmcal::lks::LKS<'_> {
-        let func = rswfn::rsxcs::XcFunc::from_name(&self.func).expect("未知泛函");
-        let mut caler = rswfn::qmcal::lks::LKS::with_grid(
+    fn caler(&self) -> rswfn_api::qmcal::lks::LKS<'_> {
+        let func = rswfn_api::rsxcs::XcFunc::from_name(&self.func).expect("未知泛函");
+        let mut caler = rswfn_api::qmcal::lks::LKS::with_grid(
             &self.mole.core,
             self.grid.0,
             self.grid.1,
             func,
             self.npi_elec,
+            self.guess,
         );
         if let Some(value) = self.opt_max_iter {
             caler.max_iter = value;
@@ -220,7 +226,7 @@ impl LKS {
     }
 
     fn check(func: &str) -> PyResult<()> {
-        if rswfn::rsxcs::XcFunc::from_name(func).is_none() {
+        if rswfn_api::rsxcs::XcFunc::from_name(func).is_none() {
             return Err(PyRuntimeError::new_err(format!("未知泛函: {func}")));
         }
         Ok(())
@@ -233,14 +239,14 @@ impl LKS {
     #[new]
     pub fn new(mole: Mole, func: String) -> PyResult<Self> {
         Self::check(&func)?;
-        Ok(Self::build(mole, func, (100, 74), None))
+        Ok(Self::build(mole, func, (100, 74), None, Guess::Sad))
     }
 
     /// 按泛函名创建 LKS 计算器（默认格点 100×74）；泛函名无效时返回 `None`。
     #[staticmethod]
     pub fn from_name(mole: Mole, name: String) -> Option<Self> {
-        rswfn::rsxcs::XcFunc::from_name(&name)?;
-        Some(Self::build(mole, name, (100, 74), None))
+        rswfn_api::rsxcs::XcFunc::from_name(&name)?;
+        Some(Self::build(mole, name, (100, 74), None, Guess::Sad))
     }
 
     /// 用指定格点与 π 电子数创建计算器。
@@ -251,6 +257,7 @@ impl LKS {
     /// - `angular`: 球面格点数
     /// - `func`: 泛函名（如 "b3lyp"）
     /// - `npi_elec`: π 电子数；为 `None` 时由分子自动推断
+    /// - `guess`: SCF 初猜方法
     #[staticmethod]
     pub fn with_grid(
         mole: Mole,
@@ -258,9 +265,10 @@ impl LKS {
         angular: usize,
         func: String,
         npi_elec: Option<usize>,
+        guess: Guess,
     ) -> PyResult<Self> {
         Self::check(&func)?;
-        Ok(Self::build(mole, func, (radial, angular), npi_elec))
+        Ok(Self::build(mole, func, (radial, angular), npi_elec, guess))
     }
 
     /// 执行自洽场计算。
@@ -321,6 +329,27 @@ impl LKS {
     #[setter]
     pub fn set_npi_elec(&mut self, value: Option<usize>) {
         self.npi_elec = value;
+    }
+
+    /// SCF 初猜方法
+    #[getter]
+    pub fn guess(&self) -> Guess {
+        Guess::from_core(self.guess)
+    }
+    #[setter]
+    pub fn set_guess(&mut self, value: Guess) {
+        self.guess = value.to_core();
+    }
+
+    /// 格点分块信息
+    #[getter]
+    pub fn blocks(&self) -> Vec<GridBlock> {
+        self.caler()
+            .blocks
+            .clone()
+            .into_iter()
+            .map(|core| GridBlock { core })
+            .collect()
     }
 
     /// 各 π 原子轨道对应的局域坐标系

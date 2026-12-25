@@ -1,14 +1,14 @@
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
 
-use rswfn;
+use rswfn_api;
 
-use crate::base::Mole;
+use crate::base::{Atoms, Mole};
 
 #[pyclass]
 #[derive(Clone)]
 pub struct Ato {
-    pub core: rswfn::base::Ato,
+    pub core: rswfn_api::base::Ato,
 }
 
 #[pymethods]
@@ -36,7 +36,7 @@ impl Ato {
         coes: Vec<f64>,
     ) -> Self {
         Self {
-            core: rswfn::base::Ato::new(atm, shl, ang, sym, loc, form, &alps, &coes),
+            core: rswfn_api::base::Ato::new(atm, shl, ang, sym, loc, form, &alps, &coes),
         }
     }
 
@@ -97,11 +97,16 @@ impl Ato {
     pub fn lmn(&self) -> [usize; 3] {
         *self.core.lmn()
     }
+
+    /// 给定容差下该原子轨道的有效半径
+    pub fn effrad(&self, tol: f64) -> f64 {
+        self.core.effrad(tol)
+    }
 }
 
 #[pyclass]
 pub struct Atos {
-    pub core: rswfn::base::Atos,
+    pub core: rswfn_api::base::Atos,
 }
 
 #[pymethods]
@@ -150,7 +155,7 @@ impl Atos {
 #[pyclass(from_py_object)]
 #[derive(Clone)]
 pub struct Shl {
-    pub core: rswfn::base::Shl,
+    pub core: rswfn_api::base::Shl,
 }
 
 #[pymethods]
@@ -174,7 +179,7 @@ impl Shl {
         coes: Vec<f64>,
     ) -> Self {
         Self {
-            core: rswfn::base::Shl::new(atm, shl, ang, form, alps, coes),
+            core: rswfn_api::base::Shl::new(atm, shl, ang, form, alps, coes),
         }
     }
 
@@ -222,7 +227,7 @@ impl Shl {
 
 #[pyclass]
 pub struct Shls {
-    pub core: rswfn::base::Shls,
+    pub core: rswfn_api::base::Shls,
 }
 
 #[pymethods]
@@ -235,7 +240,7 @@ impl Shls {
     pub fn new(shls: Vec<Shl>) -> Self {
         let shls = shls.into_iter().map(|shl| shl.core).collect();
         Self {
-            core: rswfn::base::Shls::new(shls),
+            core: rswfn_api::base::Shls::new(shls),
         }
     }
 
@@ -288,7 +293,7 @@ impl Shls {
 #[pyclass]
 #[derive(Clone)]
 pub struct Bas {
-    pub core: rswfn::base::Bas,
+    pub core: rswfn_api::base::Bas,
 }
 
 #[pymethods]
@@ -304,7 +309,7 @@ impl Bas {
     #[new]
     pub fn new(atm: usize, shl: usize, ang: usize, alp: f64, coe: f64) -> Self {
         Self {
-            core: rswfn::base::Bas::new(atm, shl, ang, alp, coe),
+            core: rswfn_api::base::Bas::new(atm, shl, ang, alp, coe),
         }
     }
 
@@ -342,7 +347,7 @@ impl Bas {
 #[derive(Clone)]
 #[pyclass(from_py_object)]
 pub struct Basis {
-    pub core: rswfn::base::Basis,
+    pub core: rswfn_api::base::Basis,
 }
 
 #[pymethods]
@@ -361,8 +366,21 @@ impl Basis {
             .map(|shl| shl.core)
             .collect();
         Self {
-            core: rswfn::base::Basis::new(shls, name),
+            core: rswfn_api::base::Basis::new(shls, name),
         }
+    }
+
+    /// 按基组名称与基函数形式创建基组
+    ///
+    /// **参数**
+    /// - `name`: 基组名称
+    /// - `atoms`: 原子集合
+    /// - `form`: 基函数形式（"sph" 或 "car"）
+    #[staticmethod]
+    pub fn from_name(name: &str, atoms: Atoms, form: &str) -> PyResult<Self> {
+        rswfn_api::base::Basis::from_name(name, &atoms.core, form)
+            .map(|core| Self { core })
+            .map_err(pyo3::exceptions::PyRuntimeError::new_err)
     }
 
     /// 重建基组
@@ -377,21 +395,6 @@ impl Basis {
     /// 判断基组是否为空
     pub fn is_none(&self) -> bool {
         self.core.is_none()
-    }
-
-    /// 获取积分使用的基函数形式
-    pub fn int_form(&self) -> String {
-        self.core.int_form().to_string()
-    }
-
-    /// 把基组统一到指定基函数形式
-    ///
-    /// **参数**
-    /// - `form`: 目标基函数形式
-    pub fn unify_form(&self, form: &str) -> Basis {
-        Basis {
-            core: self.core.unify_form(form),
-        }
     }
 
     /// 获取指定原子的所有壳层

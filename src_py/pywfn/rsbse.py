@@ -1,17 +1,50 @@
 """
 基组读取（Basis Set Exchange）
 
-对应 rswfn 的 `rsbse` 模块，负责从基组文件、基组文本或 Basis Set Exchange
-网站读取基组，并转换为 `pywfn.base.Basis` 对象。
+对应 rswfn 的 `rsbse` 模块，负责从基组文件、基组文本或程序自带的 `basis/`
+目录读取基组，并转换为 `pywfn.base.Basis` 对象。
 
-内置的基组别名表见 `BASIS_SETS`，可用的基组名见 `supported_names`。
+- 内置基组名：`builtin_names`
+- 可用基组目录：`basis_dir` / `init`
+- 可用基组清单：`basis_entries` / `supported_names`
 """
+
+from pathlib import Path
 
 from pywfn import _core
 from pywfn.base import Atoms, Basis
 
-BASIS_SETS: list[tuple[str, str]] = _core.rsbse.BASIS_SETS  # type: ignore
-"""内置基组别名表，每个元素为 (基组名, 基组文本)"""
+BASIS_EXT: str = _core.rsbse.BASIS_EXT  # type: ignore
+"""基组文件扩展名"""
+
+
+class BasisEntry:
+    """一个可用基组：名字、是否内置、对应的文件（若有）
+
+    Args:
+        core: 底层 `_core.rsbse.BasisEntry` 对象
+    """
+
+    def __init__(self, core: "_core.rsbse.BasisEntry") -> None:  # type: ignore
+        self.core = core
+
+    @property
+    def name(self) -> str:
+        """基组名"""
+        return self.core.name
+
+    @property
+    def builtin(self) -> bool:
+        """是否为内置基组"""
+        return self.core.builtin
+
+    @property
+    def file(self) -> Path | None:
+        """对应的基组文件（若存在）"""
+        return self.core.file
+
+    def __repr__(self) -> str:
+        return self.core.__repr__()
 
 
 def from_file(path: str, atoms: Atoms) -> Basis | None:
@@ -33,17 +66,16 @@ def from_file(path: str, atoms: Atoms) -> Basis | None:
 
 
 def from_name(name: str, atoms: Atoms) -> Basis | None:
-    """按名称从 Basis Set Exchange 下载并解析基组
+    """按名称获取基组
 
-    名称先通过 `BASIS_SETS` 中的别名表匹配，找不到时按 BSE 上的名称下载。
-    该函数会访问网络且不设置超时，可能耗时较长甚至失败。
+    依次查找 `basis/` 目录中的同名文件与内置基组，名称不匹配时返回 None。
 
     Args:
         name: 基组名称，如 "def2-SVP"
         atoms: 原子集合对象，用于确定需要哪些元素的基组
 
     Returns:
-        Basis | None: 名称不存在或下载失败时返回 None
+        Basis | None: 名称不存在或解析失败时返回 None
     """
     core = _core.rsbse.from_name(name, atoms.core)  # type: ignore
     if core is None:
@@ -81,9 +113,49 @@ def read_basis(lines: list[str]) -> list[tuple[int, int, int, float, float]] | N
 
 
 def supported_names() -> list[str]:
-    """返回所有支持的基组名称
+    """返回所有可用的基组名称（内置 + `basis` 目录）
 
     Returns:
         list[str]: 基组名称列表，可直接传给 `from_name`
     """
     return _core.rsbse.supported_names()  # type: ignore
+
+
+def basis_dir() -> Path:
+    """基组目录：可执行文件所在目录下的 `basis` 子目录
+
+    可用环境变量 `RSWFN_BASIS_DIR` 覆盖。
+
+    Returns:
+        Path: 基组目录路径
+    """
+    return _core.rsbse.basis_dir()  # type: ignore
+
+
+def basis_entries() -> list[BasisEntry]:
+    """列出全部可用基组（内置 + `basis` 目录中的文件），按名字排序
+
+    Returns:
+        list[BasisEntry]: 可用基组条目列表
+    """
+    return [BasisEntry(core) for core in _core.rsbse.basis_entries()]  # type: ignore
+
+
+def builtin_names() -> list[str]:
+    """内置基组名（按字母序）
+
+    Returns:
+        list[str]: 内置基组名列表
+    """
+    return _core.rsbse.builtin_names()  # type: ignore
+
+
+def init() -> Path | None:
+    """初始化基组目录：创建 `basis/`，并在首次创建时导出内置基组
+
+    程序入口调用一次即可。
+
+    Returns:
+        Path | None: 基组目录路径；创建失败时返回 None
+    """
+    return _core.rsbse.init()  # type: ignore

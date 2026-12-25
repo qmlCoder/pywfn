@@ -1,10 +1,10 @@
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 玻尔半径（单位：埃）
 #[pyfunction]
 fn BOHR() -> f64 {
-    rswfn::datas::consts::BOHR
+    rswfn_api::datas::consts::BOHR
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

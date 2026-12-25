@@ -47,10 +47,14 @@ class Calculator:
         return self.core.pocv(dirs, keep_other_atm, keep_other_sym, otype)  # type: ignore
 
     def mocv(
-        self, stms: dict[int, Stm], atos: list[int], otype: str = "mayer"
+        self,
+        stms: dict[int, Stm],
+        atos: list[int],
+        otype: str = "mayer",
+        keep_other: bool = False,
     ) -> np.ndarray:
         stms = {atm: stm.core for atm, stm in stms.items()}
-        return self.core.mocv(stms, atos, otype)
+        return self.core.mocv(stms, atos, otype, keep_other)
 
     def bound(
         self,

@@ -2,14 +2,15 @@
 
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs, Stm};
-use rswfn::reader::Reader;
+use crate::reader::GauJob;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct FchReader {
-    core: rswfn::reader::FchReader,
+    core: rswfn_api::reader::FchReader,
 }
 
 #[pymethods]
@@ -24,7 +25,7 @@ impl FchReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::FchReader::new(&path),
+            core: rswfn_api::reader::FchReader::new(&path),
         };
         Ok(reader)
     }
@@ -96,6 +97,14 @@ impl FchReader {
         self.core
             .read_stms()
             .map(|stms| stms.into_iter().map(|core| Stm { core }).collect())
+    }
+
+    /// 读取高斯任务信息
+    ///
+    /// ## 返回
+    /// 若文件中存在任务关键词信息则返回 `GauJob`，否则返回 None
+    pub fn read_gau_job(&self) -> Option<GauJob> {
+        self.core.read_gau_job().map(|core| GauJob { core })
     }
 
     /// 读取轨道系数及其他轨道相关信息

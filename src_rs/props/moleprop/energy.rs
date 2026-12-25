@@ -1,7 +1,9 @@
 use crate::base::Mole;
+use crate::rsxcs::XcFunc as PyXcFunc;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
+use rswfn_api::rsxcs::XcFunc as CoreXcFunc;
 
 /// π/σ/πσ 能量分解结果（闭壳层，杂化泛函）。
 ///
@@ -10,7 +12,7 @@ use rswfn;
 #[pyclass]
 #[derive(Clone, Copy)]
 pub struct PiEnergy {
-    core: rswfn::props::moleprop::energy::PiEnergy,
+    core: rswfn_api::props::moleprop::energy::PiEnergy,
 }
 
 #[pymethods]
@@ -73,12 +75,16 @@ impl PiEnergy {
 #[pyclass]
 pub struct Calculator {
     pub mole: Mole,
+    pub func: Option<CoreXcFunc>,
 }
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::moleprop::energy::Calculator<'_> {
-        rswfn::props::moleprop::energy::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::moleprop::energy::Calculator<'_> {
+        match self.func {
+            Some(func) => rswfn_api::props::moleprop::energy::Calculator::with_func(&self.mole.core, func),
+            None => rswfn_api::props::moleprop::energy::Calculator::new(&self.mole.core),
+        }
     }
 }
 
@@ -90,7 +96,33 @@ impl Calculator {
     /// * `mole` - 分子对象（需来自高斯 log/out，且为闭壳层、含轨道系数）。
     #[new]
     pub fn new(mole: Mole) -> Self {
-        Self { mole }
+        Self { mole, func: None }
+    }
+
+    /// 用显式泛函创建能量计算器。
+    #[staticmethod]
+    pub fn with_func(mole: Mole, func: PyRef<'_, PyXcFunc>) -> Self {
+        Self {
+            mole,
+            func: Some(func.to_core()),
+        }
+    }
+
+    /// 显式指定的泛函；`None` 表示从来源文件读取
+    #[getter]
+    pub fn func(&self) -> Option<PyXcFunc> {
+        self.func.map(PyXcFunc::from_core)
+    }
+
+    /// 设置显式泛函
+    #[setter(func)]
+    pub fn set_func_value(&mut self, func: Option<PyRef<'_, PyXcFunc>>) {
+        self.func = func.map(|value| value.to_core());
+    }
+
+    /// 设置显式泛函
+    pub fn set_func(&mut self, func: PyRef<'_, PyXcFunc>) {
+        self.func = Some(func.to_core());
     }
 
     /// POCV 方法的 π/σ/πσ 能量分解。

@@ -1,15 +1,15 @@
 #![allow(non_snake_case)]
 
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 /// Gaussian 任务信息（从 # 行解析得到）
 #[pyclass]
 pub struct GauJob {
-    pub(crate) core: rswfn::reader::GauJob,
+    pub(crate) core: rswfn_api::reader::GauJob,
 }
 
 #[pymethods]
@@ -42,12 +42,12 @@ impl GauJob {
 /// 解析成功时返回 `GauJob` 对象，否则返回 None
 #[pyfunction]
 pub fn parse_job(line: String) -> Option<GauJob> {
-    rswfn::reader::parse_job(&line).map(|core| GauJob { core })
+    rswfn_api::reader::parse_job(&line).map(|core| GauJob { core })
 }
 
 #[pyclass]
 pub struct GjfReader {
-    core: rswfn::reader::GjfReader,
+    core: rswfn_api::reader::GjfReader,
 }
 
 #[pymethods]
@@ -62,7 +62,7 @@ impl GjfReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::GjfReader::new(&path),
+            core: rswfn_api::reader::GjfReader::new(&path),
         };
         Ok(reader)
     }

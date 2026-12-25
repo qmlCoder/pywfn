@@ -90,7 +90,9 @@ class Mole:  # type: ignore
 
     @staticmethod
     def build(
-        atoms: Atoms, basis: "pywfn.base.Basis | None" = None, coefs: "pywfn.base.Coefs | None" = None
+        atoms: Atoms,
+        basis: Basis | None = None,
+        coefs: Coefs | None = None,
     ) -> "Mole":
         """由原子、基组、轨道系数创建分子
 
@@ -137,3 +139,11 @@ class Mole:  # type: ignore
     def is_line(self) -> bool:
         """判断分子是否为直线型"""
         return self.core.is_line()
+
+    def core_p_shell_mask(self) -> list[bool]:
+        """芯层 p 壳层掩码：每个 p 壳层是否为芯层 p
+
+        Returns:
+            list[bool]: 与 p 壳层对应的布尔列表
+        """
+        return self.core.core_p_shell_mask()

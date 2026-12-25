@@ -2,14 +2,14 @@
 
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct DmoReader {
-    core: rswfn::reader::DmoReader,
+    core: rswfn_api::reader::DmoReader,
 }
 
 #[pymethods]
@@ -24,7 +24,7 @@ impl DmoReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::DmoReader::new(&path),
+            core: rswfn_api::reader::DmoReader::new(&path),
         };
         Ok(reader)
     }

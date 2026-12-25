@@ -3,7 +3,7 @@ use crate::props::gridprop::vals2numpy;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArray3};
 use pyo3::prelude::*;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
-use rswfn;
+use rswfn_api;
 
 #[pyclass]
 pub struct Calculator {
@@ -12,9 +12,9 @@ pub struct Calculator {
 }
 
 impl Calculator {
-    /// 创建底层的 `rswfn::props::gridprop::wfnfunc::Calculator` 实例。
-    fn caler(&self) -> rswfn::props::gridprop::wfnfunc::Calculator<'_> {
-        rswfn::props::gridprop::wfnfunc::Calculator::new(&self.mole.core)
+    /// 创建底层的 `rswfn_api::props::gridprop::wfnfunc::Calculator` 实例。
+    fn caler(&self) -> rswfn_api::props::gridprop::wfnfunc::Calculator<'_> {
+        rswfn_api::props::gridprop::wfnfunc::Calculator::new(&self.mole.core)
     }
 }
 
@@ -100,7 +100,7 @@ pub fn gtf(
 ) -> (Vec<f64>, Vec<[f64; 3]>, Vec<[[f64; 3]; 3]>) {
     let vals: Vec<(f64, [f64; 3], [[f64; 3]; 3])> = xyzs
         .into_par_iter()
-        .map(|xyz| rswfn::props::gridprop::wfnfunc::gtf(&xyz, &lmn, alp, level))
+        .map(|xyz| rswfn_api::props::gridprop::wfnfunc::gtf(&xyz, &lmn, alp, level))
         .collect();
     let val0: Vec<f64> = vals.iter().map(|val| val.0).collect();
     let mut val1: Vec<[f64; 3]> = Vec::new();
@@ -134,7 +134,7 @@ pub fn cgf(
     level: usize,
 ) -> Vec<(f64, [f64; 3], [[f64; 3]; 3])> {
     xyzs.into_par_iter()
-        .map(|xyz| rswfn::props::gridprop::wfnfunc::cgf(&xyz, &lmn, &alps, &coes, level))
+        .map(|xyz| rswfn_api::props::gridprop::wfnfunc::cgf(&xyz, &lmn, &alps, &coes, level))
         .collect()
 }
 
@@ -155,7 +155,7 @@ pub fn ato_wfn(
     grid: [f64; 3],
     level: usize,
 ) -> (Py<PyArray1<f64>>, Py<PyArray2<f64>>, Py<PyArray3<f64>>) {
-    let (vals, grads, hesss) = rswfn::props::gridprop::wfnfunc::ato_wfn(&mole.core, &grid, level);
+    let (vals, grads, hesss) = rswfn_api::props::gridprop::wfnfunc::ato_wfn(&mole.core, &grid, level);
     let vals = vals.into_pyarray(py).unbind();
     let grads = crate::props::gridprop::grads2array(grads)
         .into_pyarray(py)
@@ -175,7 +175,7 @@ pub fn ato_wfn(
 /// - `nlm`: 量子数 (n, l, m)
 #[pyfunction]
 pub fn stf(xyz: [f64; 3], nuc: usize, Z: f64, nlm: (usize, usize, isize)) -> f64 {
-    rswfn::props::gridprop::wfnfunc::stf(&xyz, nuc, Z, &nlm)
+    rswfn_api::props::gridprop::wfnfunc::stf(&xyz, nuc, Z, &nlm)
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

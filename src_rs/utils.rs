@@ -3,7 +3,7 @@
 use ndarray::Array2;
 use numpy::{PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     let m = PyModule::new(parent_module.py(), "utils")?;
@@ -39,7 +39,7 @@ pub fn rswfn_version() -> &'static str {
 /// - 长度相同且每个元素都相等时返回 `True`，否则返回 `False`
 #[pyfunction]
 pub fn all_same(vals0: Vec<f64>, vals1: Vec<f64>) -> bool {
-    rswfn::utils::all_same(&vals0, &vals1)
+    rswfn_api::utils::all_same(&vals0, &vals1)
 }
 
 /// 比较两个矩阵，打印首个不相同的元素位置。
@@ -52,7 +52,7 @@ pub fn all_same(vals0: Vec<f64>, vals1: Vec<f64>) -> bool {
 pub fn comp_matrix(mat1: Bound<'_, PyArray2<f64>>, mat2: Bound<'_, PyArray2<f64>>, show: isize) {
     let mat1 = mat1.readonly().as_array().to_owned();
     let mat2 = mat2.readonly().as_array().to_owned();
-    rswfn::utils::comp_matrix(&mat1, &mat2, show)
+    rswfn_api::utils::comp_matrix(&mat1, &mat2, show)
 }
 
 /// 获取文件路径中的文件名（不含目录部分）。
@@ -61,7 +61,7 @@ pub fn comp_matrix(mat1: Bound<'_, PyArray2<f64>>, mat2: Bound<'_, PyArray2<f64>
 /// - `path`: 文件路径
 #[pyfunction]
 pub fn file_name(path: &str) -> String {
-    rswfn::utils::file_name(path)
+    rswfn_api::utils::file_name(path)
 }
 
 /// 获取文件路径的扩展名。
@@ -70,7 +70,7 @@ pub fn file_name(path: &str) -> String {
 /// - `path`: 文件路径
 #[pyfunction]
 pub fn file_type(path: &str) -> String {
-    rswfn::utils::file_type(path)
+    rswfn_api::utils::file_type(path)
 }
 
 /// 按 Fortran 风格格式化浮点数。
@@ -80,7 +80,7 @@ pub fn file_type(path: &str) -> String {
 /// - `pec`: 小数位数
 #[pyfunction]
 pub fn fort_form(val: f64, pec: usize) -> String {
-    rswfn::utils::fort_form(val, pec)
+    rswfn_api::utils::fort_form(val, pec)
 }
 
 /// 判断矩阵中是否存在 `NaN`。
@@ -90,7 +90,7 @@ pub fn fort_form(val: f64, pec: usize) -> String {
 #[pyfunction]
 pub fn has_nan(matrix: Bound<'_, PyArray2<f64>>) -> bool {
     let matrix = matrix.readonly().as_array().to_owned();
-    rswfn::utils::has_nan(&matrix)
+    rswfn_api::utils::has_nan(&matrix)
 }
 
 /// 判断矩阵是否所有元素都为正。
@@ -100,7 +100,7 @@ pub fn has_nan(matrix: Bound<'_, PyArray2<f64>>) -> bool {
 #[pyfunction]
 pub fn posi_matrix(mat: Bound<'_, PyArray2<f64>>) -> bool {
     let mat = mat.readonly().as_array().to_owned();
-    rswfn::utils::posi_matrix(&mat)
+    rswfn_api::utils::posi_matrix(&mat)
 }
 
 /// 判断两个矩阵是否完全相同。
@@ -112,7 +112,7 @@ pub fn posi_matrix(mat: Bound<'_, PyArray2<f64>>) -> bool {
 pub fn same_matrix(mat1: Bound<'_, PyArray2<f64>>, mat2: Bound<'_, PyArray2<f64>>) -> bool {
     let mat1 = mat1.readonly().as_array().to_owned();
     let mat2 = mat2.readonly().as_array().to_owned();
-    rswfn::utils::same_matrix(&mat1, &mat2)
+    rswfn_api::utils::same_matrix(&mat1, &mat2)
 }
 
 /// 打印矩阵内容。
@@ -122,7 +122,7 @@ pub fn same_matrix(mat1: Bound<'_, PyArray2<f64>>, mat2: Bound<'_, PyArray2<f64>
 #[pyfunction]
 pub fn show_matrix(mat: Bound<'_, PyArray2<f64>>) {
     let mat = mat.readonly().as_array().to_owned();
-    rswfn::utils::show_matrix(&mat)
+    rswfn_api::utils::show_matrix(&mat)
 }
 
 /// 判断矩阵是否对称。
@@ -132,7 +132,7 @@ pub fn show_matrix(mat: Bound<'_, PyArray2<f64>>) {
 #[pyfunction]
 pub fn symm_matrix(mat: Bound<'_, PyArray2<f64>>) -> bool {
     let mat = mat.readonly().as_array().to_owned();
-    rswfn::utils::symm_matrix(&mat)
+    rswfn_api::utils::symm_matrix(&mat)
 }
 
 pub fn arr2vec(arr: &Array2<f64>) -> Vec<Vec<f64>> {

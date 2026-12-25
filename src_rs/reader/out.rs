@@ -4,14 +4,14 @@ use std::collections::HashMap;
 
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct OutReader {
-    core: rswfn::reader::OutReader,
+    core: rswfn_api::reader::OutReader,
 }
 
 #[pymethods]
@@ -26,7 +26,7 @@ impl OutReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::OutReader::new(&path),
+            core: rswfn_api::reader::OutReader::new(&path),
         };
         Ok(reader)
     }

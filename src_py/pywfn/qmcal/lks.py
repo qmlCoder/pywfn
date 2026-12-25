@@ -13,6 +13,8 @@ from numpy.typing import NDArray
 from pywfn import _core
 from pywfn.base.mole import Mole
 from pywfn.base.atoms import Stm
+from pywfn.qmcal.guess import Guess
+from pywfn.qmcal.ks import GridBlock
 
 
 @dataclass
@@ -154,6 +156,7 @@ class LKS:
         angular: int,
         func: str,
         npi_elec: int | None = None,
+        guess=None,
     ) -> "LKS":
         """用指定格点与 π 电子数创建计算器
 
@@ -163,6 +166,7 @@ class LKS:
             angular: 球面格点数
             func: 泛函名
             npi_elec: π 电子数；为 None 时由分子自动推断
+            guess: SCF 初猜方法，默认 `Guess.Sad`
 
         Returns:
             LKS: 局部 π 电子 KS 计算器
@@ -170,7 +174,8 @@ class LKS:
         obj = cls.__new__(cls)
         obj.mole = mole
         obj.core = _core.qmcal.lks.LKS.with_grid(  # type: ignore
-            mole.core, radial, angular, func, npi_elec
+            mole.core, radial, angular, func, npi_elec,
+            guess if guess is not None else Guess.Sad,
         )
         return obj
 
@@ -266,6 +271,25 @@ class LKS:
     @npi_elec.setter
     def npi_elec(self, value: int | None) -> None:
         self.core.npi_elec = value
+
+    @property
+    def guess(self):
+        """SCF 初猜方法"""
+        return self.core.guess
+
+    @guess.setter
+    def guess(self, value) -> None:
+        self.core.guess = value
+
+    @property
+    def blocks(self) -> list[GridBlock]:
+        """格点分块信息"""
+        result: list[GridBlock] = []
+        for core in self.core.blocks:
+            block = GridBlock.__new__(GridBlock)
+            block.core = core
+            result.append(block)
+        return result
 
     @property
     def stms(self) -> dict[int, Stm]:

@@ -1,7 +1,7 @@
 use crate::base::Mole;
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 分子变体构造器。
 ///
@@ -14,8 +14,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::moleprop::variants::Calculator<'_> {
-        let mut caler = rswfn::props::moleprop::variants::Calculator::new(&self.mole.core);
+    fn caler(&self) -> rswfn_api::props::moleprop::variants::Calculator<'_> {
+        let mut caler = rswfn_api::props::moleprop::variants::Calculator::new(&self.mole.core);
         caler.atms = &self.atms;
         caler
     }

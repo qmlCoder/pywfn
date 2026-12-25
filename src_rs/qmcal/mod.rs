@@ -1,5 +1,5 @@
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 pub mod dhmo;
 pub mod dhmo2;
@@ -8,6 +8,7 @@ pub mod guess;
 pub mod hf;
 pub mod ks;
 pub mod lks;
+pub mod pi_ks;
 pub mod se;
 
 /// Slater 型原子轨道的指数换算函数
@@ -23,7 +24,7 @@ pub mod se;
 #[pyfunction]
 #[allow(non_snake_case)]
 pub fn SlaterX(rho: f64) -> f64 {
-    rswfn::qmcal::SlaterX(rho)
+    rswfn_api::qmcal::SlaterX(rho)
 }
 
 /// 在父模块中注册 `qmcal` 子模块。
@@ -34,6 +35,7 @@ pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     se::register_module(&m)?;
     ks::register_module(&m)?;
     lks::register_module(&m)?;
+    pi_ks::register_module(&m)?;
     diis::register_module(&m)?;
     dhmo::register_module(&m)?;
     dhmo2::register_module(&m)?;

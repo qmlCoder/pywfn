@@ -1,12 +1,12 @@
 //! 交换关联泛函（XC）计算模块。
 //!
-//! 对应 `rswfn::rsxcs`，提供密度泛函的各成分（LDA/GGA、交换/相关）
+//! 对应 `rswfn_api::rsxcs`，提供密度泛函的各成分（LDA/GGA、交换/相关）
 //! 及其在 RKS/UKS 下的能量密度与势。
 
 #![allow(non_snake_case)]
 
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 交换关联泛函的组成成分
 ///
@@ -27,16 +27,16 @@ pub enum XcComponent {
 
 impl XcComponent {
     /// 转换成 rswfn 对应的枚举值
-    fn to_core(&self) -> rswfn::rsxcs::XcComponent {
+    fn to_core(&self) -> rswfn_api::rsxcs::XcComponent {
         match self {
-            Self::LdaX => rswfn::rsxcs::XcComponent::LdaX,
-            Self::Vwn5 => rswfn::rsxcs::XcComponent::Vwn5,
-            Self::Vwn3 => rswfn::rsxcs::XcComponent::Vwn3,
-            Self::B88 => rswfn::rsxcs::XcComponent::B88,
-            Self::Lyp => rswfn::rsxcs::XcComponent::Lyp,
-            Self::P86 => rswfn::rsxcs::XcComponent::P86,
-            Self::PbeX => rswfn::rsxcs::XcComponent::PbeX,
-            Self::PbeC => rswfn::rsxcs::XcComponent::PbeC,
+            Self::LdaX => rswfn_api::rsxcs::XcComponent::LdaX,
+            Self::Vwn5 => rswfn_api::rsxcs::XcComponent::Vwn5,
+            Self::Vwn3 => rswfn_api::rsxcs::XcComponent::Vwn3,
+            Self::B88 => rswfn_api::rsxcs::XcComponent::B88,
+            Self::Lyp => rswfn_api::rsxcs::XcComponent::Lyp,
+            Self::P86 => rswfn_api::rsxcs::XcComponent::P86,
+            Self::PbeX => rswfn_api::rsxcs::XcComponent::PbeX,
+            Self::PbeC => rswfn_api::rsxcs::XcComponent::PbeC,
         }
     }
 }
@@ -74,6 +74,7 @@ enum XcFuncKind {
     PBE,
     PBE0,
     B3LYP,
+    HF,
     External(u32),
 }
 
@@ -94,21 +95,22 @@ impl XcFunc {
     }
 
     /// 转换成 rswfn 对应的枚举值
-    fn to_core(&self) -> rswfn::rsxcs::XcFunc {
+    pub(crate) fn to_core(&self) -> rswfn_api::rsxcs::XcFunc {
         match self.kind {
-            XcFuncKind::Svwn5 => rswfn::rsxcs::XcFunc::Svwn5,
-            XcFuncKind::BLYP => rswfn::rsxcs::XcFunc::BLYP,
-            XcFuncKind::BP86 => rswfn::rsxcs::XcFunc::BP86,
-            XcFuncKind::PBE => rswfn::rsxcs::XcFunc::PBE,
-            XcFuncKind::PBE0 => rswfn::rsxcs::XcFunc::PBE0,
-            XcFuncKind::B3LYP => rswfn::rsxcs::XcFunc::B3LYP,
-            XcFuncKind::External(id) => rswfn::rsxcs::XcFunc::External(id),
+            XcFuncKind::Svwn5 => rswfn_api::rsxcs::XcFunc::Svwn5,
+            XcFuncKind::BLYP => rswfn_api::rsxcs::XcFunc::BLYP,
+            XcFuncKind::BP86 => rswfn_api::rsxcs::XcFunc::BP86,
+            XcFuncKind::PBE => rswfn_api::rsxcs::XcFunc::PBE,
+            XcFuncKind::PBE0 => rswfn_api::rsxcs::XcFunc::PBE0,
+            XcFuncKind::B3LYP => rswfn_api::rsxcs::XcFunc::B3LYP,
+            XcFuncKind::HF => rswfn_api::rsxcs::XcFunc::HF,
+            XcFuncKind::External(id) => rswfn_api::rsxcs::XcFunc::External(id),
         }
     }
 
     /// 由 rswfn 的枚举值构造
-    fn from_core(core: rswfn::rsxcs::XcFunc) -> Self {
-        use rswfn::rsxcs::XcFunc as Core;
+    pub(crate) fn from_core(core: rswfn_api::rsxcs::XcFunc) -> Self {
+        use rswfn_api::rsxcs::XcFunc as Core;
         let kind = match core {
             Core::Svwn5 => XcFuncKind::Svwn5,
             Core::BLYP => XcFuncKind::BLYP,
@@ -116,6 +118,7 @@ impl XcFunc {
             Core::PBE => XcFuncKind::PBE,
             Core::PBE0 => XcFuncKind::PBE0,
             Core::B3LYP => XcFuncKind::B3LYP,
+            Core::HF => XcFuncKind::HF,
             Core::External(id) => XcFuncKind::External(id),
         };
         Self { kind }
@@ -130,6 +133,7 @@ impl XcFunc {
             XcFuncKind::PBE => "PBE".to_string(),
             XcFuncKind::PBE0 => "PBE0".to_string(),
             XcFuncKind::B3LYP => "B3LYP".to_string(),
+            XcFuncKind::HF => "HF".to_string(),
             XcFuncKind::External(id) => format!("External({})", id),
         }
     }
@@ -196,6 +200,12 @@ impl XcFunc {
         Self::from_kind(XcFuncKind::B3LYP)
     }
 
+    /// Hartree-Fock（仅精确交换，无 DFT 分量）
+    #[classattr]
+    pub fn HF() -> Self {
+        Self::from_kind(XcFuncKind::HF)
+    }
+
     /// 外部注册的泛函
     ///
     /// ## 参数
@@ -217,7 +227,7 @@ impl XcFunc {
     /// 找到时返回 XcFunc 对象，否则返回 None
     #[staticmethod]
     pub fn from_name(name: &str) -> Option<XcFunc> {
-        rswfn::rsxcs::XcFunc::from_name(name).map(Self::from_core)
+        rswfn_api::rsxcs::XcFunc::from_name(name).map(Self::from_core)
     }
 
     /// 泛函名称
@@ -244,6 +254,16 @@ impl XcFunc {
         self.to_core().is_hybrid()
     }
 
+    /// 是否为 Hartree-Fock（只有精确交换，无 DFT 分量）
+    pub fn is_hf(&self) -> bool {
+        self.to_core().is_hf()
+    }
+
+    /// 泛函的简要说明
+    pub fn describe(&self) -> String {
+        self.to_core().describe().to_string()
+    }
+
     /// 外部泛函编号
     ///
     /// ## 返回
@@ -261,7 +281,7 @@ impl XcFunc {
 /// RKS（闭壳层）泛函求值结果
 #[pyclass]
 pub struct RksEval {
-    pub core: rswfn::rsxcs::RksEval,
+    pub core: rswfn_api::rsxcs::RksEval,
 }
 
 #[pymethods]
@@ -293,7 +313,7 @@ impl RksEval {
 /// UKS（开壳层）泛函求值结果
 #[pyclass]
 pub struct UksEval {
-    pub core: rswfn::rsxcs::UksEval,
+    pub core: rswfn_api::rsxcs::UksEval,
 }
 
 #[pymethods]
@@ -342,10 +362,10 @@ impl UksEval {
 
 /// 交换关联泛函求值器
 ///
-/// 封装 `rswfn::rsxcs::RsXcs`，按泛函定义把各成分的贡献加权求和。
+/// 封装 `rswfn_api::rsxcs::RsXcs`，按泛函定义把各成分的贡献加权求和。
 #[pyclass]
 pub struct RsXcs {
-    pub core: rswfn::rsxcs::RsXcs,
+    pub core: rswfn_api::rsxcs::RsXcs,
 }
 
 #[pymethods]
@@ -357,7 +377,7 @@ impl RsXcs {
     #[new]
     pub fn new() -> Self {
         Self {
-            core: rswfn::rsxcs::RsXcs::new(),
+            core: rswfn_api::rsxcs::RsXcs::new(),
         }
     }
 
@@ -371,7 +391,7 @@ impl RsXcs {
     #[staticmethod]
     pub fn with_func(func: PyRef<'_, XcFunc>) -> Self {
         Self {
-            core: rswfn::rsxcs::RsXcs::with_func(func.to_core()),
+            core: rswfn_api::rsxcs::RsXcs::with_func(func.to_core()),
         }
     }
 
@@ -449,7 +469,7 @@ impl RsXcs {
 /// 返回 RksEval 对象，包含 exc、vrho、vsigma
 #[pyfunction]
 pub fn eval_rks(comp: PyRef<'_, XcComponent>, rho: Vec<f64>, sigma: Vec<f64>) -> RksEval {
-    let core = rswfn::rsxcs::eval_rks(comp.to_core(), &rho, &sigma);
+    let core = rswfn_api::rsxcs::eval_rks(comp.to_core(), &rho, &sigma);
     RksEval { core }
 }
 
@@ -474,7 +494,7 @@ pub fn eval_uks(
     sbb: Vec<f64>,
     sab: Vec<f64>,
 ) -> UksEval {
-    let core = rswfn::rsxcs::eval_uks(comp.to_core(), &rho_a, &rho_b, &saa, &sbb, &sab);
+    let core = rswfn_api::rsxcs::eval_uks(comp.to_core(), &rho_a, &rho_b, &saa, &sbb, &sab);
     UksEval { core }
 }
 
@@ -484,7 +504,7 @@ pub fn eval_uks(
 /// 返回 XcFunc 对象列表
 #[pyfunction]
 pub fn supported() -> Vec<XcFunc> {
-    rswfn::rsxcs::supported()
+    rswfn_api::rsxcs::supported()
         .into_iter()
         .map(XcFunc::from_core)
         .collect()
@@ -496,9 +516,55 @@ pub fn supported() -> Vec<XcFunc> {
 /// 返回泛函名称列表
 #[pyfunction]
 pub fn supported_names() -> Vec<String> {
-    rswfn::rsxcs::supported_names()
+    rswfn_api::rsxcs::supported_names()
         .into_iter()
         .map(|name| name.to_string())
+        .collect()
+}
+
+/// 外部注册的泛函描述
+#[pyclass]
+pub struct ExternalFunc {
+    core: rswfn_api::rsxcs::ExternalFunc,
+}
+
+#[pymethods]
+impl ExternalFunc {
+    /// 泛函名称
+    #[getter]
+    pub fn name(&self) -> String {
+        self.core.name.to_string()
+    }
+
+    /// 泛函所属族
+    #[getter]
+    pub fn family(&self) -> String {
+        self.core.family.to_string()
+    }
+
+    /// 泛函类型
+    #[getter]
+    pub fn kind(&self) -> String {
+        self.core.kind.to_string()
+    }
+
+    /// 泛函说明
+    #[getter]
+    pub fn description(&self) -> String {
+        self.core.description.to_string()
+    }
+
+    pub fn __repr__(&self) -> String {
+        format!("ExternalFunc(name={:?}, family={:?})", self.core.name, self.core.family)
+    }
+}
+
+/// 返回所有外部注册的泛函描述
+#[pyfunction]
+pub fn external_funcs() -> Vec<ExternalFunc> {
+    rswfn_api::rsxcs::external_funcs()
+        .into_iter()
+        .map(|core| ExternalFunc { core })
         .collect()
 }
 
@@ -509,9 +575,11 @@ pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<RksEval>()?;
     m.add_class::<UksEval>()?;
     m.add_class::<RsXcs>()?;
+    m.add_class::<ExternalFunc>()?;
     m.add_function(wrap_pyfunction!(eval_rks, &m)?)?;
     m.add_function(wrap_pyfunction!(eval_uks, &m)?)?;
     m.add_function(wrap_pyfunction!(supported, &m)?)?;
     m.add_function(wrap_pyfunction!(supported_names, &m)?)?;
+    m.add_function(wrap_pyfunction!(external_funcs, &m)?)?;
     parent_module.add_submodule(&m)
 }

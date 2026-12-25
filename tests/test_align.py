@@ -1,6 +1,6 @@
 """与 rswfn 对齐后新增/补齐接口的测试。
 
-覆盖：utils、maths、datas、space、editor、base、props、reader、rsxcs。
+覆盖：utils、maths、datas、editor、base、props、reader、rsxcs、qmcal 新接口。
 只做轻量计算，不跑 SCF。
 """
 
@@ -19,6 +19,7 @@ root = Path(__file__).parent.parent
 def test_version():
     assert isinstance(pywfn.rswfn_version(), str)
     assert pywfn.rswfn_version() == _core.utils.rswfn_version()
+    assert pywfn.rswfn_version() == "0.3.0"
 
 
 def test_utils():
@@ -100,6 +101,21 @@ def test_datas():
     assert len(btrans.ang2syms(2, "car")) == 6
     assert btrans.get_sph_syms() == btrans.get_sph_syms_no_cache()
     assert len(btrans.len2syms(1)) == 1
+    assert btrans.DMAT_T.shape == btrans.DMAT.T.shape
+    assert btrans.FMAT_T.shape == btrans.FMAT.T.shape
+    assert btrans.PMAT.shape == (3, 3)
+    assert btrans.PMAT_T.shape == (3, 3)
+    assert btrans.SMAT.shape == (1, 1)
+    assert btrans.SMAT_T.shape == (1, 1)
+
+    from pywfn.datas import lebedev
+
+    assert len(lebedev.NSPH) == 32
+    assert lebedev.NSPH[:3] == [6, 14, 26]
+    assert lebedev.nsph2lsph(302) == 13
+    assert lebedev.cut_lsph(1.0, 10) <= 10
+    lg, lw = lebedev.sph_grids(lebedev.nsph2lsph(14))
+    assert len(lg) == len(lw) == 14
 
     from pywfn.datas import elems
 
@@ -108,11 +124,8 @@ def test_datas():
     assert np.isclose(elems.zeff_no_cache(6, 1), elems.zeff(6, 1))
 
 
-def test_space_and_editor():
-    from pywfn import editor, space
-
-    grids = space.get_grids(2, 2, 2)
-    assert grids.shape == (8, 3)
+def test_editor():
+    from pywfn import editor
 
     pts = np.array([[1.0, 0.0, 0.0]])
     res = editor.rotate_points(pts, [0, 0, 0], [0, 0, 1], np.pi / 2)
@@ -157,8 +170,10 @@ def test_props_extras():
 
     mole = Mole.from_file(f"{root}/moles/C6H6.fch")
     caler = dftgrid.Calculator(mole)
-    grids, weits, meta = caler.atm_grids_meta(0, 10, 14, True)
-    assert grids.shape[0] == len(weits) == len(meta)
+    grids, weits, radii = caler.atm_grids(0, 10, 14)
+    assert grids.shape[0] == len(weits) == len(radii)
+    mgrids, mweits, matms, mradii = caler.mol_grids(10, 14)
+    assert mgrids.shape[0] == len(mweits) == len(matms) == len(mradii)
 
     dmat = mole.get_dmat("sph")
     smat = mole.get_smat("sph")
@@ -216,6 +231,11 @@ def test_rsxcs():
     func = _core.rsxcs.XcFunc.from_name("b3lyp")
     assert func is not None
     assert len(rsxcs.supported()) > 0
+    hf = _core.rsxcs.XcFunc.from_name("hf")
+    assert hf is not None and hf.is_hf()
+    assert rsxcs.XcFunc.is_hf(hf) is True
+    assert isinstance(rsxcs.XcFunc.describe(func), str)
+    assert len(rsxcs.external_funcs()) > 0
 
 
 def test_march():
@@ -232,13 +252,174 @@ def test_march():
     assert len(verts2) == len(types2)
 
 
+def test_base_030():
+    from pywfn.base import Ato, Basis
+
+    mole = Mole.from_file(f"{root}/moles/C2H4.out")
+    basis = Basis.from_name("STO-3G", mole.atoms, "sph")
+    assert basis.nbas() > 0
+    assert basis.nshl() > 0
+
+    ato = Ato(_core.base.Ato(0, 0, 0, "S", 0, "sph", [1.0], [1.0]))
+    assert ato.effrad(1e-6) > 0
+
+    mask = mole.core_p_shell_mask()
+    assert isinstance(mask, list)
+    assert all(isinstance(flag, bool) for flag in mask)
+
+
+def test_rsbse_030(monkeypatch, tmp_path):
+    from pywfn import rsbse
+
+    target = tmp_path / "basis"
+    monkeypatch.setenv("RSWFN_BASIS_DIR", str(target))
+    assert rsbse.BASIS_EXT == "txt"
+    assert "STO-3G" in rsbse.builtin_names()
+    assert Path(rsbse.basis_dir()) == target
+
+    entries = rsbse.basis_entries()
+    assert any(entry.name == "STO-3G" and entry.builtin for entry in entries)
+    assert rsbse.init() == target
+
+
+def test_guess_030():
+    from pywfn.qmcal import guess
+
+    assert guess.Guess.from_name("sad").name() == "sad"
+    assert guess.Guess.from_name("hcore").name() == "hcore"
+    assert guess.Guess.from_name("unknown") is None
+
+    identity = np.eye(2)
+    hmat = np.array([[1.0, 0.0], [0.0, 2.0]])
+    assert np.allclose(guess.hcore_cmat(identity, hmat), identity)
+    expected = np.array([[2.0, 0.0], [0.0, 0.0]])
+    assert np.allclose(guess.hcore_dmat(identity, hmat, 2), expected)
+    assert np.allclose(
+        guess.Guess.Hcore.dmat(identity, hmat, [0, 1], [1, 1], 2), expected
+    )
+    da, db = guess.Guess.Hcore.udmat(identity, hmat, [0, 1], [1, 1], 2, 1)
+    assert da.shape == db.shape == (2, 2)
+
+
+def test_hf_030():
+    from pywfn.qmcal import guess, hf
+
+    mole = Mole.from_file(f"{root}/moles/C2H4.out")
+    rhf = hf.RHF(mole)
+    assert rhf.guess.name() == "sad"
+    rhf.guess = guess.Guess.Hcore
+    assert rhf.guess.name() == "hcore"
+    assert rhf.max_iter > 0
+    assert rhf.tol > 0
+    assert rhf.max_mem > 0
+
+    expected = np.array([[2.0, 0.0], [0.0, 0.0]])
+    assert np.allclose(hf.calc_rdmat(2, np.eye(2)), expected)
+    da, db = hf.calc_udmat([2, 1], np.eye(2), np.eye(2))
+    assert da.shape == db.shape == (2, 2)
+
+    uhf = hf.UHF(mole)
+    assert uhf.mole is mole
+
+
+def test_ks_030():
+    from pywfn.qmcal import guess, ks
+
+    assert ks.MAX_MEM > 0
+    assert ks.MAX_SCF > 0
+    assert ks.SCREEN > 0
+    block = ks.GridBlock(0, 10, 0, 0.0, 1.0, [0, 1])
+    assert block.eaos == [0, 1]
+    assert ks.GridBlock.batch_size(10) > 0
+
+    mole = Mole.from_file(f"{root}/moles/C2H4.out")
+    dft = ks.DFT.new_rks(mole, "b3lyp", 10, 14, True, guess.Guess.Sad)
+    assert dft.nrad == 10
+    assert dft.nsph == 14
+    assert dft.nato > 0
+    assert dft.ngrid > 0
+    nblock, avg, mx = dft.eao_stats()
+    assert nblock == len(dft.blocks)
+    assert avg <= mx
+    assert dft.func.name() == "b3lyp"
+    assert dft.spin == ks.Spin.Rks
+
+    rho = dft.calc_rho(mole.get_dmat("raw"))
+    assert len(rho.rho) == len(rho.sigma) == dft.ngrid
+    assert rho.grad.shape == (dft.ngrid, 3)
+
+    dft.tol = 1e-6
+    assert dft.tol == 1e-6
+
+
+def test_lks_pi_ks_030():
+    from pywfn.qmcal import guess, lks, pi_ks
+
+    mole = Mole.from_file(f"{root}/moles/C2H4.out")
+    lk = lks.LKS.with_grid(mole, 10, 74, "b3lyp", None, guess.Guess.Sad)
+    assert lk.guess.name() == "sad"
+    assert lk.npi_elec is None
+
+    block = pi_ks.PiBlock([0, 1])
+    assert block.atoms == [0, 1]
+    assert block.electrons is None
+    assert pi_ks.PiBlock.with_electrons([0, 1], 2.0).electrons == 2.0
+    assert "Free" in repr(pi_ks.PiConstraint.Free)
+    assert "Atomic" in repr(pi_ks.PiConstraint.Atomic)
+    assert "Selective" in repr(pi_ks.PiConstraint.Selective([True, False]))
+    assert "Blocks" in repr(pi_ks.PiConstraint.Blocks([block]))
+    assert "Selective" in repr(pi_ks.PiConstraint.from_interact([True, False]))
+
+    pk = pi_ks.PiKs.with_grid(mole, 10, 74, "b3lyp")
+    assert pk.nrad == 10
+    assert pk.lsph == 74
+    assert pk.tol > 0
+
+
+def test_energy_and_io_030():
+    from pywfn.props.bondprop import energy as bond_energy
+    from pywfn.props.moleprop import energy as mole_energy
+    from pywfn.reader.fch import FchReader
+    from pywfn.writer import FchWriter
+
+    mole = Mole.from_file(f"{root}/moles/C2H4.out")
+    cal = bond_energy.Calculator(mole)
+    assert cal.func is None
+    cal2 = bond_energy.Calculator.with_func(mole, "b3lyp")
+    assert cal2.func.name() == "b3lyp"
+    assert bond_energy.InteractionEnergy is not None
+    assert bond_energy.InteractionDecomposition is not None
+
+    ecal = mole_energy.Calculator(mole)
+    assert ecal.func is None
+    ecal2 = mole_energy.Calculator.with_func(mole, "b3lyp")
+    assert ecal2.func.name() == "b3lyp"
+    ecal2.set_func("pbe0")
+    assert ecal2.func.name() == "pbe0"
+
+    writer = FchWriter.from_mole(mole)
+    assert writer.route is None
+    writer.route = "#p b3lyp/6-31g(d) opt"
+    assert writer.route == "#p b3lyp/6-31g(d) opt"
+
+    reader = FchReader.from_path(str(root / "moles" / "C6H6.fch"))
+    job = reader.read_gau_job()
+    assert job is None or hasattr(job, "job_type")
+
+
 if __name__ == "__main__":
     test_utils()
     test_maths_basic()
     test_datas()
-    test_space_and_editor()
+    test_editor()
     test_base_extras()
     test_props_extras()
     test_reader_extras()
     test_rsxcs()
     test_march()
+    test_base_030()
+    test_guess_030()
+    test_hf_030()
+    test_ks_030()
+    test_lks_pi_ks_030()
+    test_energy_and_io_030()

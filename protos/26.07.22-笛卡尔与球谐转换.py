@@ -1,9 +1,10 @@
 """
 直接使用变换矩阵的话，球谐的可以转换为笛卡尔的，但是笛卡尔的不能转换为球谐的，因为有冗余
 """
+
+import numpy as np
 from pywfn.base import Mole
 from pywfn.datas import btrans
-import numpy as np
 
 Pi = np.array([
     [2/3, -1/3, -1/3, 0, 0, 0],

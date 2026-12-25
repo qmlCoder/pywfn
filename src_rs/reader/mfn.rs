@@ -2,16 +2,16 @@
 
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
 use crate::reader::BasData;
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 /// Multiwfn 波函数文件(.mfn)读取器
 #[pyclass]
 pub struct MfnReader {
-    core: rswfn::reader::MfnReader,
+    core: rswfn_api::reader::MfnReader,
 }
 
 #[pymethods]
@@ -26,7 +26,7 @@ impl MfnReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::MfnReader::new(&path),
+            core: rswfn_api::reader::MfnReader::new(&path),
         };
         Ok(reader)
     }

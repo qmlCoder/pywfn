@@ -2,8 +2,8 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use std::collections::HashMap;
 
-use rswfn;
-use rswfn::base::Vec3;
+use rswfn_api;
+use rswfn_api::base::Vec3;
 
 use numpy::{IntoPyArray, PyArray2, PyArrayMethods, PyReadonlyArray2};
 
@@ -20,8 +20,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::orbtprop::obtmat::Calculator<'_> {
-        let mut caler = rswfn::props::orbtprop::obtmat::Calculator::new(&self.mole.core);
+    fn caler(&self) -> rswfn_api::props::orbtprop::obtmat::Calculator<'_> {
+        let mut caler = rswfn_api::props::orbtprop::obtmat::Calculator::new(&self.mole.core);
         caler.atms = &self.atms;
         caler
     }
@@ -74,12 +74,13 @@ impl Calculator {
         py: Python,
         stms: HashMap<usize, Stm>,
         atos: Vec<usize>,
+        keep_other: bool,
     ) -> Py<PyArray2<f64>> {
         let stms = stms
             .into_iter()
             .map(|(key, deco)| (key, deco.core))
             .collect();
-        let cmat_deco = self.caler().mocv(&stms, &atos);
+        let cmat_deco = self.caler().mocv(&stms, &atos, keep_other);
         cmat_deco.into_pyarray(py).unbind()
     }
 
@@ -88,7 +89,7 @@ impl Calculator {
         py: Python,
         dest: &str,
     ) -> PyResult<(HashMap<usize, Stm>, Vec<usize>, Py<PyArray2<f64>>)> {
-        let dest = rswfn::props::orbtprop::mocv::MocvDest::from_str(dest).ok_or_else(|| {
+        let dest = rswfn_api::props::orbtprop::mocv::MocvDest::from_str(dest).ok_or_else(|| {
             pyo3::exceptions::PyValueError::new_err(format!(
                 "未知的 dest: {dest}，可选值: PiProperty, OrderDecom-SI, OrderDecom-PI, \
                  OrderDecom-DE, OrderDecom-PH, RoundOrder"
@@ -125,20 +126,20 @@ fn mocv(
     let L = L.readonly().as_array().to_owned();
     let rcoefs = rcoefs.readonly().as_array().to_owned();
     let keeps = keeps.readonly().as_array().to_owned();
-    rswfn::props::orbtprop::mocv::mocv(&L, &rcoefs, &keeps)
+    rswfn_api::props::orbtprop::mocv::mocv(&L, &rcoefs, &keeps)
         .into_pyarray(py)
         .unbind()
 }
 
 #[pyfunction]
 fn mocv_atos(mole: Mole, dest: String) -> PyResult<Vec<usize>> {
-    let parsed = rswfn::props::orbtprop::mocv::MocvDest::from_str(&dest).ok_or_else(|| {
+    let parsed = rswfn_api::props::orbtprop::mocv::MocvDest::from_str(&dest).ok_or_else(|| {
         pyo3::exceptions::PyValueError::new_err(format!(
             "未知的 dest: {dest}，可选值: PiProperty, OrderDecom-SI, OrderDecom-PI, \
              OrderDecom-DE, OrderDecom-PH, RoundOrder"
         ))
     })?;
-    Ok(rswfn::props::orbtprop::mocv::mocv_atos(&mole.core, &parsed))
+    Ok(rswfn_api::props::orbtprop::mocv::mocv_atos(&mole.core, &parsed))
 }
 
 /// 在父模块中注册 `obtmat` 子模块。

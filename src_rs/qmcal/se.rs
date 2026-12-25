@@ -1,6 +1,6 @@
 use crate::base::{Coefs, Mole};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// RSE（限制性开壳层自洽场）计算器
 ///
@@ -11,8 +11,8 @@ pub struct RSE {
 }
 
 impl RSE {
-    fn caler(&self) -> rswfn::qmcal::se::RSE<'_> {
-        rswfn::qmcal::se::RSE::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::qmcal::se::RSE<'_> {
+        rswfn_api::qmcal::se::RSE::new(&self.mole.core)
     }
 }
 

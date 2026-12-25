@@ -1,6 +1,6 @@
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::Vec3;
 
@@ -22,7 +22,7 @@ pub mod optim;
 #[pyfunction]
 pub fn lag_intpol(xs: Vec<f64>, ys: Vec<f64>, ts: Vec<f64>) -> Vec<f64> {
     ts.iter()
-        .map(|t| rswfn::maths::lag_intpol(&xs, &ys, *t))
+        .map(|t| rswfn_api::maths::lag_intpol(&xs, &ys, *t))
         .collect()
 }
 
@@ -37,7 +37,7 @@ pub fn lag_intpol(xs: Vec<f64>, ys: Vec<f64>, ts: Vec<f64>) -> Vec<f64> {
 #[pyfunction]
 pub fn matrix_phalf(py: Python, mat: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let mat = mat.readonly().as_array().to_owned();
-    let phalf = rswfn::maths::matrix_phalf(&mat);
+    let phalf = rswfn_api::maths::matrix_phalf(&mat);
     phalf.into_pyarray(py).unbind()
 }
 
@@ -52,7 +52,7 @@ pub fn matrix_phalf(py: Python, mat: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f6
 #[pyfunction]
 pub fn matrix_nhalf(py: Python, mat: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let mat = mat.readonly().as_array().to_owned();
-    let nhalf = rswfn::maths::matrix_nhalf(&mat);
+    let nhalf = rswfn_api::maths::matrix_nhalf(&mat);
     nhalf.into_pyarray(py).unbind()
 }
 
@@ -72,7 +72,7 @@ pub fn calc_dmat(
     obt_occs: Vec<f64>,
 ) -> Py<PyArray2<f64>> {
     let cmat = cmat.readonly().as_array().to_owned();
-    let dmat = rswfn::maths::calc_dmat(&cmat, &obt_occs);
+    let dmat = rswfn_api::maths::calc_dmat(&cmat, &obt_occs);
     dmat.into_pyarray(py).unbind()
 }
 
@@ -85,7 +85,7 @@ pub fn calc_dmat(
 /// 返回 n! 的值
 #[pyfunction]
 pub fn fac(n: isize) -> isize {
-    rswfn::maths::fac(n)
+    rswfn_api::maths::fac(n)
 }
 
 /// 计算双阶乘 n!!
@@ -97,7 +97,7 @@ pub fn fac(n: isize) -> isize {
 /// 返回 n!! 的值
 #[pyfunction]
 pub fn fac2(n: isize) -> isize {
-    rswfn::maths::fac2(n)
+    rswfn_api::maths::fac2(n)
 }
 
 /// 获取列表中的最大值及其索引
@@ -109,7 +109,7 @@ pub fn fac2(n: isize) -> isize {
 /// 返回 (索引, 最大值)
 #[pyfunction]
 pub fn arg_max(vals: Vec<f64>) -> (usize, f64) {
-    rswfn::maths::arg_max(&vals)
+    rswfn_api::maths::arg_max(&vals)
 }
 
 /// 获取列表中的最小值及其索引
@@ -121,7 +121,7 @@ pub fn arg_max(vals: Vec<f64>) -> (usize, f64) {
 /// 返回 (索引, 最小值)
 #[pyfunction]
 pub fn arg_min(vals: Vec<f64>) -> (usize, f64) {
-    rswfn::maths::arg_min(&vals)
+    rswfn_api::maths::arg_min(&vals)
 }
 
 /// 按玻尔兹曼分布计算各状态的概率
@@ -134,7 +134,7 @@ pub fn arg_min(vals: Vec<f64>) -> (usize, f64) {
 /// 返回各状态的概率列表
 #[pyfunction]
 pub fn bolzman_dist(ens: Vec<f64>, t: f64) -> Vec<f64> {
-    rswfn::maths::bolzman_dist(&ens, t)
+    rswfn_api::maths::bolzman_dist(&ens, t)
 }
 
 /// 计算两点之间的距离
@@ -144,7 +144,7 @@ pub fn bolzman_dist(ens: Vec<f64>, t: f64) -> Vec<f64> {
 /// - `p2`: 第二个点坐标
 #[pyfunction]
 pub fn calc_dist(p1: [f64; 3], p2: [f64; 3]) -> f64 {
-    rswfn::maths::calc_dist(&p1, &p2)
+    rswfn_api::maths::calc_dist(&p1, &p2)
 }
 
 /// 计算矩阵的行列式
@@ -154,7 +154,7 @@ pub fn calc_dist(p1: [f64; 3], p2: [f64; 3]) -> f64 {
 #[pyfunction]
 pub fn det(mat: Bound<'_, PyArray2<f64>>) -> f64 {
     let mat = mat.readonly().as_array().to_owned();
-    rswfn::maths::det(&mat)
+    rswfn_api::maths::det(&mat)
 }
 
 /// 对对称矩阵做特征分解
@@ -171,7 +171,7 @@ pub fn eigh(
     mat: Bound<'_, PyArray2<f64>>,
 ) -> (Py<PyArray1<f64>>, Py<PyArray2<f64>>) {
     let mat = mat.readonly().as_array().to_owned();
-    let (vals, vecs) = rswfn::maths::eigh(&mat);
+    let (vals, vecs) = rswfn_api::maths::eigh(&mat);
     (vals.into_pyarray(py).unbind(), vecs.into_pyarray(py).unbind())
 }
 
@@ -186,7 +186,7 @@ pub fn eigh(
 /// 返回平面方程 ax + by + cz + d = 0 的系数 [a, b, c, d]
 #[pyfunction]
 pub fn get_plan_by_3points(p1: Vec3, p2: Vec3, p3: Vec3) -> [f64; 4] {
-    rswfn::maths::get_plan_by_3points(&p1.core, &p2.core, &p3.core)
+    rswfn_api::maths::get_plan_by_3points(&p1.core, &p2.core, &p3.core)
 }
 
 /// 计算矩阵的逆矩阵
@@ -200,7 +200,7 @@ pub fn get_plan_by_3points(p1: Vec3, p2: Vec3, p3: Vec3) -> [f64; 4] {
 #[pyfunction]
 pub fn inv(py: Python, mat: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let mat = mat.readonly().as_array().to_owned();
-    rswfn::maths::inv(&mat).into_pyarray(py).unbind()
+    rswfn_api::maths::inv(&mat).into_pyarray(py).unbind()
 }
 
 /// 返回与 b 同号的 a
@@ -210,7 +210,7 @@ pub fn inv(py: Python, mat: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
 /// - `b`: 决定符号的数值
 #[pyfunction]
 pub fn sign(a: f64, b: f64) -> f64 {
-    rswfn::maths::sign(a, b)
+    rswfn_api::maths::sign(a, b)
 }
 
 /// 计算两个向量的叉积
@@ -220,7 +220,7 @@ pub fn sign(a: f64, b: f64) -> f64 {
 /// - `vec2`: 第二个向量
 #[pyfunction]
 pub fn vec_cross(vec1: [f64; 3], vec2: [f64; 3]) -> [f64; 3] {
-    rswfn::maths::vec_cross(&vec1, &vec2)
+    rswfn_api::maths::vec_cross(&vec1, &vec2)
 }
 
 /// 计算两个向量的距离
@@ -230,7 +230,7 @@ pub fn vec_cross(vec1: [f64; 3], vec2: [f64; 3]) -> [f64; 3] {
 /// - `vec2`: 第二个向量
 #[pyfunction]
 pub fn vec_dist(vec1: [f64; 3], vec2: [f64; 3]) -> f64 {
-    rswfn::maths::vec_dist(&vec1, &vec2)
+    rswfn_api::maths::vec_dist(&vec1, &vec2)
 }
 
 /// 计算向量的长度
@@ -239,7 +239,7 @@ pub fn vec_dist(vec1: [f64; 3], vec2: [f64; 3]) -> f64 {
 /// - `vec`: 向量
 #[pyfunction]
 pub fn vec_len(vec: [f64; 3]) -> f64 {
-    rswfn::maths::vec_len(&vec)
+    rswfn_api::maths::vec_len(&vec)
 }
 
 /// 将向量归一化
@@ -248,7 +248,7 @@ pub fn vec_len(vec: [f64; 3]) -> f64 {
 /// - `vec`: 向量
 #[pyfunction]
 pub fn vec_norm(vec: [f64; 3]) -> [f64; 3] {
-    rswfn::maths::vec_norm(&vec)
+    rswfn_api::maths::vec_norm(&vec)
 }
 
 /// 计算向量在另一个向量方向上的投影
@@ -258,7 +258,7 @@ pub fn vec_norm(vec: [f64; 3]) -> [f64; 3] {
 /// - `vec2`: 投影方向
 #[pyfunction]
 pub fn vec_project(vec1: [f64; 3], vec2: [f64; 3]) -> PyResult<[f64; 3]> {
-    rswfn::maths::vec_project(vec1, vec2).map_err(|e| pyo3::exceptions::PyValueError::new_err(e))
+    rswfn_api::maths::vec_project(vec1, vec2).map_err(|e| pyo3::exceptions::PyValueError::new_err(e))
 }
 
 /// 计算向量的平方和
@@ -267,7 +267,7 @@ pub fn vec_project(vec1: [f64; 3], vec2: [f64; 3]) -> PyResult<[f64; 3]> {
 /// - `nums`: 数值列表
 #[pyfunction]
 pub fn vec_psd(nums: Vec<f64>) -> f64 {
-    rswfn::maths::vec_psd(&nums)
+    rswfn_api::maths::vec_psd(&nums)
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -1,12 +1,12 @@
 use crate::base::Mole;
 use numpy::{IntoPyArray, PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// dHMO 计算结果
 #[pyclass]
 pub struct DmoRes {
-    core: rswfn::qmcal::dhmo::DmoRes,
+    core: rswfn_api::qmcal::dhmo::DmoRes,
 }
 
 #[pymethods]
@@ -57,7 +57,7 @@ impl DmoRes {
 /// 该原子的有效核电荷数
 #[pyfunction]
 pub fn effective_charge(mole: Mole, atm: usize) -> f64 {
-    rswfn::qmcal::dhmo::effective_charge(&mole.core, atm)
+    rswfn_api::qmcal::dhmo::effective_charge(&mole.core, atm)
 }
 
 /// 计算两个原子间主量子数最高的 Slater 型 p 轨道的重叠积分
@@ -71,7 +71,7 @@ pub fn effective_charge(mole: Mole, atm: usize) -> f64 {
 /// 重叠积分值
 #[pyfunction]
 pub fn overlap_integral(mole: Mole, ai: usize, aj: usize) -> f64 {
-    rswfn::qmcal::dhmo::overlap_integral(&mole.core, ai, aj)
+    rswfn_api::qmcal::dhmo::overlap_integral(&mole.core, ai, aj)
 }
 
 /// 计算原子的自由价
@@ -85,7 +85,7 @@ pub fn overlap_integral(mole: Mole, ai: usize, aj: usize) -> f64 {
 /// 自由价
 #[pyfunction]
 pub fn free_valence(mole: Mole, atm: usize, sum_order: f64) -> f64 {
-    rswfn::qmcal::dhmo::free_valence(&mole.core, atm, sum_order)
+    rswfn_api::qmcal::dhmo::free_valence(&mole.core, atm, sum_order)
 }
 
 /// 执行 dHMO 计算，返回分子结构与结果
@@ -97,7 +97,7 @@ pub fn free_valence(mole: Mole, atm: usize, sum_order: f64) -> f64 {
 /// 二元组 `(分子对象, dHMO 计算结果)`
 #[pyfunction]
 pub fn dhmo_calc(path: String) -> (Mole, DmoRes) {
-    let (mole, res) = rswfn::qmcal::dhmo::dhmo_calc(path);
+    let (mole, res) = rswfn_api::qmcal::dhmo::dhmo_calc(path);
     (Mole { core: *mole }, DmoRes { core: res })
 }
 
@@ -108,7 +108,7 @@ pub fn dhmo_calc(path: String) -> (Mole, DmoRes) {
 /// - `dmo_path`: 输出文件（.dmo）路径；为 `None` 时按默认规则命名
 #[pyfunction]
 pub fn output(dmi_path: &str, dmo_path: Option<String>) {
-    rswfn::qmcal::dhmo::output(dmi_path, dmo_path)
+    rswfn_api::qmcal::dhmo::output(dmi_path, dmo_path)
 }
 
 /// 由 Hückel 哈密顿矩阵求 dHMO 的轨道能量与相关量
@@ -134,7 +134,7 @@ pub fn HMO_Analysis(
 ) -> PyResult<(Py<PyArray2<f64>>, Vec<f64>, f64)> {
     let bm = bm.readonly().as_array().to_owned();
     let cm = cm.readonly().as_array().to_owned();
-    let (dmat, es, eng) = rswfn::qmcal::dhmo::HMO_Analysis(&mole.core, &bm, &cm, &ato_atms, nele);
+    let (dmat, es, eng) = rswfn_api::qmcal::dhmo::HMO_Analysis(&mole.core, &bm, &cm, &ato_atms, nele);
     Ok((dmat.into_pyarray(py).unbind(), es, eng))
 }
 

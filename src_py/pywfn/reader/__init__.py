@@ -10,7 +10,6 @@
 
 from enum import IntEnum
 from pathlib import Path
-from typing import overload
 
 from pywfn import _core
 from pywfn.base import Atoms, Basis, Mole, Stm
@@ -387,7 +386,8 @@ def get_fileType(path: str) -> FileType:
     """
     try:
         core_type = _core.reader.get_fileType(path)  # type: ignore
-    except BaseException:  # _core 遇到未知后缀会 panic
+    # _core 遇到未知后缀会 panic，PanicException 继承自 BaseException
+    except BaseException:  # noqa: BLE001
         raise ValueError(f"无法识别的文件类型: {path}") from None
     return _file_type_from_core(core_type)
 
@@ -403,12 +403,6 @@ def parse_job(line: str) -> GauJob | None:
     """
     core_job = _core.reader.parse_job(line)  # type: ignore
     return None if core_job is None else _wrap_gau_job(core_job)
-
-
-# 内置基组库：{基组名: 基组定义原文}，只在模块加载时建立一次
-_BASIS_SETS: dict[str, str] = {
-    name: text for name, text in _core.rsbse.BASIS_SETS  # type: ignore
-}
 
 
 def _split_basis_text(text: str) -> dict[str, str]:
@@ -474,19 +468,19 @@ def shl_forms(
     return _core.reader.shl_forms(ato_atms, ato_shls, ato_syms)  # type: ignore
 
 
-from pywfn.reader.cub import CubReader  # noqa: E402
-from pywfn.reader.dmo import DmoReader  # noqa: E402
-from pywfn.reader.fch import FchReader  # noqa: E402
-from pywfn.reader.gjf import GjfReader  # noqa: E402
-from pywfn.reader.inp import InpReader  # noqa: E402
-from pywfn.reader.log import LogReader  # noqa: E402
-from pywfn.reader.mde import MdeReader  # noqa: E402
-from pywfn.reader.mfn import MfnReader  # noqa: E402
-from pywfn.reader.mol import MolReader  # noqa: E402
-from pywfn.reader.non import NonReader  # noqa: E402
-from pywfn.reader.out import OutReader  # noqa: E402
-from pywfn.reader.sdf import SdfReader  # noqa: E402
-from pywfn.reader.xyz import XyzReader  # noqa: E402
+from pywfn.reader.cub import CubReader
+from pywfn.reader.dmo import DmoReader
+from pywfn.reader.fch import FchReader
+from pywfn.reader.gjf import GjfReader
+from pywfn.reader.inp import InpReader
+from pywfn.reader.log import LogReader
+from pywfn.reader.mde import MdeReader
+from pywfn.reader.mfn import MfnReader
+from pywfn.reader.mol import MolReader
+from pywfn.reader.non import NonReader
+from pywfn.reader.out import OutReader
+from pywfn.reader.sdf import SdfReader
+from pywfn.reader.xyz import XyzReader
 
 __all__ = [
     "BasData",

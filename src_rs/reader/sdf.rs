@@ -1,14 +1,14 @@
 #![allow(non_snake_case)]
 
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct SdfReader {
-    core: rswfn::reader::SdfReader,
+    core: rswfn_api::reader::SdfReader,
 }
 
 #[pymethods]
@@ -23,7 +23,7 @@ impl SdfReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::SdfReader::new(&path),
+            core: rswfn_api::reader::SdfReader::new(&path),
         };
         Ok(reader)
     }

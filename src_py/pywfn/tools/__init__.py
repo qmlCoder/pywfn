@@ -11,6 +11,4 @@
 - splitIrc  分割IRC 文件
 - splitLink 分割link任务
 - spiltScan 分割SCAN文件
-- xmlEdit   编辑xml文件
-- xmlShow   显示xml文件为图像
 """

@@ -7,7 +7,7 @@ DIIS（diis）与初猜（guess）等子模块。
 """
 
 from pywfn import _core
-from pywfn.qmcal import dhmo, dhmo2, diis, guess, hf, ks, lks, se
+from pywfn.qmcal import dhmo, dhmo2, diis, guess, hf, ks, lks, pi_ks, se
 
 
 def SlaterX(rho: float) -> float:
@@ -34,5 +34,6 @@ __all__ = [
     "hf",
     "ks",
     "lks",
+    "pi_ks",
     "se",
 ]

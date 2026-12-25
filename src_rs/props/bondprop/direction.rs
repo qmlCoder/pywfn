@@ -1,6 +1,6 @@
 use pyo3::prelude::*;
 
-use rswfn;
+use rswfn_api;
 
 use crate::base::Mole;
 
@@ -11,8 +11,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::bondprop::direction::Calculator<'_> {
-        rswfn::props::bondprop::direction::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::bondprop::direction::Calculator<'_> {
+        rswfn_api::props::bondprop::direction::Calculator::new(&self.mole.core)
     }
 }
 

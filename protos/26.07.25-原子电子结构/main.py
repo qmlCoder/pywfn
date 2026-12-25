@@ -5,8 +5,6 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 from pywfn.datas import elems
 
-
-
 boxs=[
     [1,'s',1,0],
     [2,'s',1,24.5],

@@ -13,7 +13,6 @@ pub mod reader;
 pub mod rsbse;
 pub mod rsint;
 pub mod rsxcs;
-pub mod space;
 pub mod tools;
 pub mod utils;
 pub mod writer;
@@ -31,7 +30,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     rsbse::register_module(m)?;
     rsint::register_module(m)?;
     rsxcs::register_module(m)?;
-    space::register_module(m)?;
     tools::register_module(m)?;
     utils::register_module(m)?;
     writer::register_module(m)?;

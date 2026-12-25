@@ -1,22 +1,22 @@
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// Gaussian 输入文件模板
 #[pyfunction]
 fn GJF() -> String {
-    rswfn::datas::temps::GJF.to_string()
+    rswfn_api::datas::temps::GJF.to_string()
 }
 
 /// 补充材料（SI）文档模板
 #[pyfunction]
 fn SI() -> String {
-    rswfn::datas::temps::SI.to_string()
+    rswfn_api::datas::temps::SI.to_string()
 }
 
 /// XYZ 文件模板
 #[pyfunction]
 fn XYZ() -> String {
-    rswfn::datas::temps::XYZ.to_string()
+    rswfn_api::datas::temps::XYZ.to_string()
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

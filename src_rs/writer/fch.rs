@@ -1,11 +1,11 @@
 use crate::base::{Atoms, Basis, Coefs, Mole};
 use pyo3::prelude::*;
-use rswfn;
-use rswfn::writer::Writer;
+use rswfn_api;
+use rswfn_api::writer::Writer;
 
 #[pyclass]
 pub struct FchWriter {
-    core: rswfn::writer::FchWriter,
+    core: rswfn_api::writer::FchWriter,
 }
 
 #[pymethods]
@@ -17,7 +17,7 @@ impl FchWriter {
     #[new]
     pub fn new() -> PyResult<Self> {
         let writer = Self {
-            core: rswfn::writer::FchWriter::new(),
+            core: rswfn_api::writer::FchWriter::new(),
         };
         Ok(writer)
     }
@@ -32,7 +32,7 @@ impl FchWriter {
     #[staticmethod]
     pub fn from_mole(mole: Mole) -> Self {
         Self {
-            core: rswfn::writer::FchWriter::from_mole(&mole.core),
+            core: rswfn_api::writer::FchWriter::from_mole(&mole.core),
         }
     }
 
@@ -112,6 +112,18 @@ impl FchWriter {
     #[setter(coefs)]
     pub fn set_coefs(&mut self, coefs: PyRef<'_, Coefs>) {
         self.core.coefs = coefs.core.clone();
+    }
+
+    /// 高斯任务路由行（# 行）
+    #[getter(route)]
+    pub fn get_route(&self) -> Option<String> {
+        self.core.route.clone()
+    }
+
+    /// 设置高斯任务路由行
+    #[setter(route)]
+    pub fn set_route(&mut self, route: Option<String>) {
+        self.core.route = route;
     }
 
     /// 生成 fchk 文件的文本内容

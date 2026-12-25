@@ -1,7 +1,7 @@
 use numpy::PyArray2;
 use pyo3::prelude::*;
 
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Mole, Stm, Vec3};
 
@@ -12,8 +12,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::atomprop::direction::Calculator<'_> {
-        rswfn::props::atomprop::direction::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::atomprop::direction::Calculator<'_> {
+        rswfn_api::props::atomprop::direction::Calculator::new(&self.mole.core)
     }
 }
 

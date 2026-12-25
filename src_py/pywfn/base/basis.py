@@ -71,6 +71,17 @@ class Ato:
         """量子数 (l, m, n)"""
         return self.core.lmn()
 
+    def effrad(self, tol: float) -> float:
+        """给定容差下该原子轨道的有效半径
+
+        Args:
+            tol: 截断容差
+
+        Returns:
+            float: 有效半径（玻尔）
+        """
+        return self.core.effrad(tol)
+
 
 class Bas:
     """单个高斯基函数（primitive）的原始数据"""
@@ -223,20 +234,20 @@ class Basis:
         """基组是否为空"""
         return self.core.is_none()
 
-    def int_form(self) -> str:
-        """积分使用的基函数形式"""
-        return self.core.int_form()
-
-    def unify_form(self, form: str) -> "Basis":
-        """把基组统一到指定基函数形式
+    @staticmethod
+    def from_name(name: str, atoms: "pywfn.base.Atoms", form: str) -> "Basis":
+        """按基组名称与基函数形式创建基组
 
         Args:
-            form: 目标基函数形式
+            name: 基组名称，如 "6-31G(d)"
+            atoms: 原子集合对象
+            form: 基函数形式（"sph" 或 "car"）
 
         Returns:
-            Basis: 新的基组对象
+            Basis: 新建的基组对象
         """
-        return Basis(self.core.unify_form(form), self.mole)
+        core = _core.base.Basis.from_name(name, atoms.core, form)  # type: ignore
+        return Basis(core, atoms.mole)
 
     def get_by_atm(self, atm: int) -> list[Shl]:
         """获取指定原子的所有壳层

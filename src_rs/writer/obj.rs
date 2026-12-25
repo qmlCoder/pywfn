@@ -1,9 +1,9 @@
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 #[pyclass]
 pub struct ObjWriter {
-    core: rswfn::writer::ObjWriter,
+    core: rswfn_api::writer::ObjWriter,
 }
 
 #[pymethods]
@@ -11,7 +11,7 @@ impl ObjWriter {
     #[new]
     pub fn new(verts: Vec<[f64; 3]>, faces: Vec<[usize; 3]>) -> PyResult<Self> {
         let writer = Self {
-            core: rswfn::writer::ObjWriter::new(verts, faces),
+            core: rswfn_api::writer::ObjWriter::new(verts, faces),
         };
         Ok(writer)
     }

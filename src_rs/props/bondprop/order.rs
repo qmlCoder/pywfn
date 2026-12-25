@@ -2,8 +2,8 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use std::collections::HashMap;
 
-use rswfn;
-use rswfn::base::Vec3;
+use rswfn_api;
+use rswfn_api::base::Vec3;
 
 use crate::base::{Mole, Stm};
 // use crate::props::orbtprop::obtmat::Mocv;
@@ -16,8 +16,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::bondprop::order::Calculator<'_> {
-        rswfn::props::bondprop::order::Calculator::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::props::bondprop::order::Calculator<'_> {
+        rswfn_api::props::bondprop::order::Calculator::new(&self.mole.core)
     }
 }
 
@@ -75,9 +75,10 @@ impl Calculator {
         stms: HashMap<usize, Stm>, // 每个原子的保留信息
         atos: Vec<usize>,
         otype: &str,
+        keep_other: bool,
     ) -> Py<PyArray2<f64>> {
         let stms = stms.into_iter().map(|(key, stm)| (key, stm.core)).collect();
-        let omat = self.caler().mocv(&stms, &atos, otype);
+        let omat = self.caler().mocv(&stms, &atos, otype, keep_other);
         omat.into_pyarray(py).unbind()
     }
 
@@ -175,7 +176,7 @@ pub fn order_mat(
 ) -> Py<PyArray2<f64>> {
     let dmat = dmat.readonly().as_array().to_owned();
     let smat = smat.readonly().as_array().to_owned();
-    rswfn::props::bondprop::order::order(&dmat, &smat, otype)
+    rswfn_api::props::bondprop::order::order(&dmat, &smat, otype)
         .into_pyarray(py)
         .unbind()
 }
@@ -199,7 +200,7 @@ pub fn mayer(
 ) -> Py<PyArray2<f64>> {
     let dmat = dmat.readonly().as_array().to_owned();
     let smat = smat.readonly().as_array().to_owned();
-    rswfn::props::bondprop::order::mayer(&dmat, &smat)
+    rswfn_api::props::bondprop::order::mayer(&dmat, &smat)
         .into_pyarray(py)
         .unbind()
 }
@@ -223,7 +224,7 @@ pub fn wiberg(
 ) -> Py<PyArray2<f64>> {
     let dmat = dmat.readonly().as_array().to_owned();
     let smat = smat.readonly().as_array().to_owned();
-    rswfn::props::bondprop::order::wiberg(&dmat, &smat)
+    rswfn_api::props::bondprop::order::wiberg(&dmat, &smat)
         .into_pyarray(py)
         .unbind()
 }
@@ -246,7 +247,7 @@ pub fn ato2atm(
     uplo: Vec<[usize; 2]>,
 ) -> Py<PyArray2<f64>> {
     let omat = omat.readonly().as_array().to_owned();
-    rswfn::props::bondprop::order::ato2atm(&omat, &uplo)
+    rswfn_api::props::bondprop::order::ato2atm(&omat, &uplo)
         .into_pyarray(py)
         .unbind()
 }

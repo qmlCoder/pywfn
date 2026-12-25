@@ -4,16 +4,16 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 上游依赖 | `rswfn = "=0.2.0"`（`Cargo.toml`） |
-| pywfn 版本 | `1.0.22`（`pyproject.toml`） |
+| 上游依赖 | `rswfn-api = "=0.3.0"`（`Cargo.toml`） |
+| pywfn 版本 | `1.0.24`（`pyproject.toml`） |
 | 扩展模块 | `pywfn._core`（`module-name = "pywfn._core"`，`maturin` + `pyo3/abi3-py310`） |
 | 文档基准 | rswfn rustdoc 快照（`target/apialign/rswfn_api.json`） |
-| 本文快照时间 | 2026-11-27 |
+| 本文快照时间 | 2026-12-25 |
 
 ## 0. 三层结构与两条约定
 
 ```
-rswfn (Rust crate, 0.2.0)
+rswfn-api (Rust crate, 0.3.0)
   └── src_rs/*.rs            pyo3 绑定层：只做类型转换与转发
         └── _core.pyd        pywfn._core：maturin 构建出的扩展模块
               └── src_py/pywfn/*.py   最终使用的 Python 包：类型标注 + 中文文档字符串
@@ -33,23 +33,22 @@ rswfn (Rust crate, 0.2.0)
 | rswfn 模块 | pywfn Python 模块 | `_core` 子模块 | 说明 |
 | --- | --- | --- | --- |
 | `base` | `pywfn.base`（`atoms` / `basis` / `coefs` / `mole` / `vect`） | `_core.base` | 12 个结构体：`Ato` `Atom` `Atoms` `Atos` `Bas` `Basis` `Coefs` `Mole` `Shl` `Shls` `Stm` `Vec3` |
-| `datas` | `pywfn.datas` | `_core.datas` → `btrans` / `consts` / `dhmo2` / `elems` / `integ` / `lebedev` / `rdens` / `roots` / `rys_root` / `temps` | 包级再导出 `FACS` 与 `Rhm` / `Whm`；`datas/march.py` 是历史遗留的 `marchData` 查表数据，与 `maths.march` 的算法无关 |
+| `datas` | `pywfn.datas` | `_core.datas` → `btrans` / `consts` / `dftfc` / `dhmo2` / `elems` / `integ` / `lebedev` / `rdens` / `roots` / `rys_root` / `temps` | 包级再导出 `FACS` 与 `Rhm` / `Whm` |
 | `editor` | `pywfn.editor` | `_core.editor` | `Editor` 类 + `rotate_points` |
 | `loger` | `pywfn.loger` | `_core.loger` | `init_log` / `init_stderr_log` |
 | `maths` | `pywfn.maths` | `_core.maths` → `march`（`mc` / `mt` / `sn`）、`matrix`、`optim`（`cg` / `dn` / `nt` / `qn` / `sd`） | 顶层 21 个函数 |
 | `props.atomprop` | `pywfn.props.atomprop` | `_core.props.atomprop` → `activity` / `charge` / `direction` / `resp` | |
-| `props.bondprop` | `pywfn.props.bondprop` | `_core.props.bondprop` → `direction` / `energy` / `order` | Python 侧另有 `selectPI.py` |
+| `props.bondprop` | `pywfn.props.bondprop` | `_core.props.bondprop` → `direction` / `energy`（含 `interaction`）/ `order` | `energy` 提供键能与 Mulliken 键相互作用能 |
 | `props.fragprop` | `pywfn.props.fragprop` | `_core.props.fragprop` → `energy` | 目前只有 `Calculator` |
-| `props.gridprop` | `pywfn.props.gridprop` | `_core.props.gridprop` → `density` / `dftgrid` / `potential` / `topolog` / `wfnfunc` | 顶层四个网格类；Python 侧另有 `hmowfn.py` |
-| `props.moleprop` | `pywfn.props.moleprop` | `_core.props.moleprop` → `aromacity` / `energy` / `newmole` / `population` / `variants` | `newmole` 是旧名，`variants` 与 rswfn 对齐，两者目前都保留 |
+| `props.gridprop` | `pywfn.props.gridprop` | `_core.props.gridprop` → `density` / `dftgrid` / `topolog` / `wfnfunc` | 顶层四个网格类；`sph_grids` 已移到 `datas.lebedev` |
+| `props.moleprop` | `pywfn.props.moleprop` | `_core.props.moleprop` → `aromacity` / `energy` / `multipole` / `population` / `variants` | `energy.Calculator` 支持显式泛函 |
 | `props.orbtprop` | `pywfn.props.orbtprop` | `_core.props.orbtprop` → `mocv` / `obtmat` / `obtval` | 原来的 `datas/mocv` 已迁到这里（见 4.5） |
-| `qmcal` | `pywfn.qmcal` | `_core.qmcal` → `dhmo` / `dhmo2` / `diis` / `guess` / `hf` / `ks` / `lks` / `se` | 模块级另有 `SlaterX`；`ks.B3LYP_EXACT_X` 为 float 常量 |
+| `qmcal` | `pywfn.qmcal` | `_core.qmcal` → `dhmo` / `dhmo2` / `diis` / `guess` / `hf` / `ks` / `lks` / `pi_ks` / `se` | 模块级另有 `SlaterX`；`ks` 使用统一 `DFT` 计算器 |
 | `reader` | `pywfn.reader` | `_core.reader` | 13 个具体 Reader + `FileType` 等；`trait Reader` 不导出（2.1） |
-| `rsbse` | `pywfn.rsbse` | `_core.rsbse` | 基组下载/解析；`BASIS_SETS` 以 list 形式暴露 |
+| `rsbse` | `pywfn.rsbse` | `_core.rsbse` | 基组目录/文件解析；`BASIS_EXT`、`BasisEntry`、`basis_entries` 等 |
 | `rsint` | `pywfn.rsint` | `_core.rsint` | `RsInt` / `Engine` / `EspCalculator` / `Mat2e` + `get_2eid` / `jk_mat` |
 | `rsxcs` | `pywfn.rsxcs` | `_core.rsxcs` | `XcComponent` / `XcFunc` / `RsXcs` / `RksEval` / `UksEval` + 4 个函数 |
-| `space` | `pywfn.space` | `_core.space` | `a2m_weits` / `calc_EIEBA` / `get_grids` |
-| `tools` | `pywfn.tools` | `_core.tools` → `log` | `_core` 只有 `log.Tool`；Python 侧的 `gjf.py` / `xml.py` / `xmlPES.py` 是 pywfn 自有扩展，rswfn 文档中没有同名模块 |
+| `tools` | `pywfn.tools` | `_core.tools` → `log` | `_core` 只有 `log.Tool`；Python 侧的 `gjf.py` / `xmlPES.py` 是 pywfn 自有扩展，rswfn 文档中没有同名模块 |
 | `utils` | `pywfn.utils` | `_core.utils` | 11 个函数，其中 `rswfn_version` 是 pywfn 额外加的 |
 | `writer` | `pywfn.writer` | `_core.writer` | 7 个具体 Writer；`trait Writer` 不导出（2.1） |
 
@@ -57,8 +56,8 @@ rswfn (Rust crate, 0.2.0)
 
 | 层 | 位置 | 行为 |
 | --- | --- | --- |
-| Rust | `src_rs/lib.rs` | `#[pymodule] fn _core(...)` 依次注册 15 个子模块：`base` `datas` `editor` `loger` `maths` `props` `qmcal` `reader` `rsbse` `rsint` `rsxcs` `space` `tools` `utils` `writer` |
-| Python | `src_py/pywfn/__init__.py` | 再导出其中 14 个（不含 `tools`），`__all__` 同名列；另有 `rswfn_version()` 与 `__rswfn_version__` |
+| Rust | `src_rs/lib.rs` | `#[pymodule] fn _core(...)` 依次注册 14 个子模块：`base` `datas` `editor` `loger` `maths` `props` `qmcal` `reader` `rsbse` `rsint` `rsxcs` `tools` `utils` `writer` |
+| Python | `src_py/pywfn/__init__.py` | 再导出同名的一级模块，`__all__` 同名列；另有 `rswfn_version()` 与 `__rswfn_version__` |
 
 对应关系：`pywfn.<一级>.<二级>.<名字>` ↔ rswfn 的 `<一级>::<二级>::<名字>`。`_core` 是这条路径的"平铺版本"，差异见 2.4。
 
@@ -148,7 +147,7 @@ Python 包层负责把文件层级补回来：一个类一个同名 `.py`，`__i
 | --- | --- | --- | --- |
 | `maths.march.Cube` | `p0`、`p1` | `rswfn::maths::march::Cube::new(p0, p1)` | 可忽略 |
 | `rsint.RsInt` | `mole` | `rswfn::rsint::RsInt<'_>::new(&mole.core)` | 中：`smat` / `tmat` / `vmat` / `mat1e*` 每次都重建 |
-| `rsint.Engine` | `mole`、`form`、`screen`、`max_mem`（另存构造时的 `time_build` / `nblock` / `mem_bytes` 供属性读取） | `rswfn::rsint::Engine<'_>::new(&mole.core, &form, screen, max_mem)` | **高**：除 `time_build` / `nblock` / `mem_bytes` 三个属性外，每个方法（`debug_check_blocks` / `nato` / `is_direct` / `mat2e_local_pi` / `jk` / `jk_spin`）都会重建积分引擎；不要逐点调用，攒成一批 |
+| `rsint.Engine` | `mole`、`screen`、`max_mem`（另存构造时的 `time_build` / `nblock` / `mem_bytes` 供属性读取） | `rswfn_api::rsint::Engine<'_>::new(&mole.core, screen, max_mem)` | **高**：除 `time_build` / `nblock` / `mem_bytes` 三个属性外，每个方法（`debug_check_blocks` / `nato` / `is_direct` / `mat2e_local_pi` / `jk` / `jk_spin`）都会重建积分引擎；不要逐点调用，攒成一批 |
 | `rsint.EspCalculator` | `mole`、`dmat` | `rswfn::rsint::EspCalculator::new(&mole.core, &dmat)` | 中：每次 `val` / `vals` 重建 |
 | `props.orbtprop.mocv.MocvDest` | `kind`（Python 侧的镜像枚举 `MocvKind`） | `to_core()` 转成 rswfn 的 `MocvDest` 枚举 | 可忽略 |
 
@@ -238,12 +237,12 @@ print(inspect.signature(_core.maths.march.extract_region))
 
 ### 3.6 注意事项
 
-- `diff_api.py` 里的 `RENAMES` 记录"同名不同路径"的重命名，改路径时要同步维护，目前是：`datas.rsroot → datas.rys_root`、`datas.mocv → props.orbtprop.mocv`、`props.moleprop.newmole → props.moleprop.variants`、`props.gridprop.potential → props.gridprop.dftgrid`。
+- `diff_api.py` 里的 `RENAMES` 记录"同名不同路径"的重命名，改路径时要同步维护；0.3.0 已删除 `datas.rsroot`/`datas.mocv`/`props.moleprop.newmole`/`props.gridprop.potential`，对应 `RENAMES` 条目可逐步清理。
 - 脚本里写的是绝对路径 `E:\code\pywfn\target\apialign\rswfn_api.json`，换工作目录要改。
 - `rswfn_api.json` 与 `dep_api.json` 是**快照**：升级 rswfn 后必须重新生成，否则 `diff_docs.py` 比的是旧文档。
 - `diff_api.py` 只看名字层面，不校验参数类型；签名以 `show_api.py` 和 rustdoc 为准。
 
-## 4. 新增/变更的接口清单
+## 4. 1.0.23（rswfn 0.2.0）新增/变更的接口清单（历史）
 
 统计口径：相对上次提交 `HEAD`。本轮 `src_py/` 新增 22 个文件、修改 35 个；`src_rs/` 新增 26 项（含 `rsbse/` `rsxcs/` `maths/optim/` 三个目录）、修改 49 个、删除 2 个（`datas/mocv.rs`、`datas/rsroot.rs`）。
 
@@ -351,3 +350,48 @@ ead_lines / shl_basis / shl_forms / parse_job 全部转出 |
 6. `tests/` 补冒烟测试（不跑 SCF）；
 7. `maturin develop` → `pytest -q` → `diff_api.py` / `diff_methods.py` 复查；
 8. 发版流程按 `AGENTS.md`：改版本号 → `maturin build --release` → PyPI + GitHub release。
+
+## 6. 1.0.24（rswfn-api 0.3.0）对齐变更
+
+### 6.1 依赖与删除
+
+- `Cargo.toml`：`rswfn = "=0.2.0"` → `rswfn-api = "=0.3.0"`，`src_rs` 中 `rswfn::` 全部替换为 `rswfn_api::`。
+- 删除上游 0.3.0 已移除的模块：`src_rs/space.rs`、`src_py/pywfn/space.py`、`datas/march`、`props/atomprop/energy`、`props/bondprop/selectPI`、`props/gridprop/hmowfn`、`props/gridprop/potential`、`props/moleprop/newmole`、`tools/xml`。
+
+### 6.2 新增 / 变更的接口
+
+| 模块 | 变更 |
+| --- | --- |
+| `base` | 新增 `Ato.effrad`、`Basis.from_name`、`Mole.core_p_shell_mask`；移除 `Basis.int_form` / `unify_form` |
+| `datas.btrans` | 新增 `PMAT` / `SMAT` / `DMAT_T` / `FMAT_T` / `GMAT_T` / `HMAT_T` / `PMAT_T` / `SMAT_T`；`car2sph_tmat` / `sph2car_tmat` 返回引用（Python 侧仍返回数组） |
+| `datas.lebedev` | 新增 `NSPH`、`cut_lsph`、`nsph2lsph`、`sph_grids` |
+| `props.bondprop.energy` | `BondEnergy` 删除，新增 `InteractionEnergy`、`InteractionDecomposition`、`bond_energy_decom`、`bond_interaction_energy`、`bond_interaction_energy_decom`、`Calculator.with_func` / `func` |
+| `props.bondprop.order` / `props.orbtprop.obtmat` | `Calculator.mocv` 增加 `keep_other` |
+| `props.gridprop.dftgrid` | `atm_grids` 返回三元组（坐标、权重、半径）；`mol_grids` 返回四元组（坐标、权重、原子索引、半径）；`elm_grids` 参数改名 `lsph`；删除 `*_p` / `*_meta` / `sph_grids` |
+| `props.gridprop.dftgrid` | `sph_grids` 迁移到 `datas.lebedev` |
+| `props.moleprop.aromacity` | `Calculator.PISD` 增加 `method`（`"pocv"` / `"mocv"`） |
+| `props.moleprop.energy` | `Calculator` 新增 `with_func`、`set_func`、`func` |
+| `qmcal.guess` | 新增 `Guess` 枚举（`Sad` / `Hcore`）、`hcore_cmat`、`hcore_dmat`；删除 `use_sad_enabled` |
+| `qmcal.hf` | `RHFResult` → `RhfRes`、新增 `UhfRes`；`RHF(mole, guess)`、`UHF.run() -> UhfRes`；`RHF` 去掉 `int_form`；删除 `UHF.calc_udmat` / `calc_uhf`；新增 `calc_rdmat` / `calc_udmat` |
+| `qmcal.ks` | 统一为 `DFT`（`new` / `new_rks` / `new_uks`、`Spin`、`DftRes`、`RksRho` / `UksRho`、`GridBlock.eaos` / `batch_size`、`eao_stats` / `calc_xcmat` / `spin_sq`）；新增 `ato_wfn_car` / `ato_wfn_raw`、`rks_rho_eao` / `rks_xc_eng` / `rks_xcmat_eao`、`uks_rho_eao` / `uks_xc_eng` / `uks_xcmat_eao`、`MAX_MEM` / `MAX_SCF` / `SCREEN`；删除 `RKS` / `UKS` / `RKSResult` / `UKSResult` / `SpinRho` / `B3LYP_EXACT_X` |
+| `qmcal.lks` | `LKS` 新增 `guess` / `blocks` 字段；`with_grid` 增加 `guess` 参数 |
+| `qmcal.pi_ks` | 新模块：`PiBlock`、`PiConstraint`、`PiKs`、`PiKsResult`、`PiDelocResult`、`PiBlocksResult` |
+| `reader.fch` | `FchReader.read_gau_job` |
+| `writer.fch` | `FchWriter.route` |
+| `rsbse` | `BASIS_SETS` 改为 `BASIS_EXT`、`BasisEntry`、`basis_dir`、`basis_entries`、`builtin_names`、`init` |
+| `rsint` | `Engine(mole, screen, max_mem)`（去掉 `form`）；新增 `RsInt.mat1e_atms`；删除 `mat1e_sph` / `mat1e_raw` |
+| `rsxcs` | 新增 `XcFunc.HF`、`is_hf`、`describe`、`ExternalFunc`、`external_funcs` |
+
+### 6.3 仍属预期的缺口（方法名对比会报出）
+
+- `#[new]` 在 Python 侧表现为构造器 `__new__`，`diff_methods.py` 会持续报 `new` 缺失，可忽略。
+- `Coefs.coef_raw` / `coef_sph` / `coef_car` 的返回类型 `Coef`、`FchReader.parse_block` 的返回类型 `Vals` 来自上游未公开导出的模块，`_core` 不直接暴露。
+- `Mole.from_read(reader: &dyn Reader)` 需要 Rust trait 对象，Python 侧以 `Mole(path)` / `Mole.build(...)` 承担同等能力。
+- `LogReader._read_coefs` 是上游下划线开头的内部方法，未暴露。
+
+### 6.4 本轮验证
+
+- `maturin develop` 构建成功；
+- `pytest tests -q` → 29 passed；
+- `diff_api.py` 仅报告预期项（trait、static 缓存句柄、reader/writer 平铺路径）；
+- `diff_methods.py` 仅报告预期项（见 6.3）。

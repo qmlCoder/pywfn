@@ -1,11 +1,11 @@
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// Pulay DIIS（Direct Inversion in the Iterative Subspace）外推器
 #[pyclass]
 pub struct Diis {
-    core: rswfn::qmcal::diis::Diis,
+    core: rswfn_api::qmcal::diis::Diis,
 }
 
 #[pymethods]
@@ -14,7 +14,7 @@ impl Diis {
     #[new]
     pub fn new(max_len: usize) -> Self {
         Self {
-            core: rswfn::qmcal::diis::Diis::new(max_len),
+            core: rswfn_api::qmcal::diis::Diis::new(max_len),
         }
     }
 
@@ -34,7 +34,7 @@ impl Diis {
         let fock = fock.as_array().to_owned();
         let dmat = dmat.as_array().to_owned();
         let smat = smat.as_array().to_owned();
-        let res = rswfn::qmcal::diis::Diis::commutator(&fock, &dmat, &smat);
+        let res = rswfn_api::qmcal::diis::Diis::commutator(&fock, &dmat, &smat);
         res.into_pyarray(py).unbind()
     }
 

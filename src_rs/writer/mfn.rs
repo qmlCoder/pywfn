@@ -1,10 +1,10 @@
 use crate::base::Mole;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 #[pyclass]
 pub struct MfnWriter {
-    core: rswfn::writer::MfnWriter,
+    core: rswfn_api::writer::MfnWriter,
 }
 
 #[pymethods]
@@ -16,7 +16,7 @@ impl MfnWriter {
     #[new]
     pub fn new() -> PyResult<Self> {
         let writer = Self {
-            core: rswfn::writer::MfnWriter::new(),
+            core: rswfn_api::writer::MfnWriter::new(),
         };
         Ok(writer)
     }
@@ -31,7 +31,7 @@ impl MfnWriter {
     #[staticmethod]
     pub fn from_mole(mole: Mole) -> Self {
         Self {
-            core: rswfn::writer::MfnWriter::from_mole(&mole.core),
+            core: rswfn_api::writer::MfnWriter::from_mole(&mole.core),
         }
     }
 

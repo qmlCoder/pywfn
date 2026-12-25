@@ -1,15 +1,15 @@
 #![allow(non_snake_case)]
 
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
 use crate::reader::BasData;
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct MdeReader {
-    core: rswfn::reader::MdeReader,
+    core: rswfn_api::reader::MdeReader,
 }
 
 #[pymethods]
@@ -24,7 +24,7 @@ impl MdeReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::MdeReader::new(&path),
+            core: rswfn_api::reader::MdeReader::new(&path),
         };
         Ok(reader)
     }

@@ -1,12 +1,12 @@
 use crate::base::Mole;
 use ndarray::Array2;
 use pyo3::prelude::*;
-use rswfn;
-use rswfn::writer::Writer;
+use rswfn_api;
+use rswfn_api::writer::Writer;
 
 #[pyclass]
 pub struct DmoWriter {
-    core: rswfn::writer::DmoWriter,
+    core: rswfn_api::writer::DmoWriter,
 }
 
 /// 把二维 `Vec<Vec<f64>>` 转成 `Array2`，行长度不一致时返回 Python 的 ValueError。
@@ -32,14 +32,14 @@ impl DmoWriter {
     #[new]
     pub fn blank() -> PyResult<Self> {
         let writer = Self {
-            core: rswfn::writer::DmoWriter::blank(),
+            core: rswfn_api::writer::DmoWriter::blank(),
         };
         Ok(writer)
     }
 
     /// 创建一个空的 DmoWriter 实例，与 `DmoWriter()` 等价
     ///
-    /// 对应 `rswfn::writer::DmoWriter::blank`，便于按文档写法调用。
+    /// 对应 `rswfn_api::writer::DmoWriter::blank`，便于按文档写法调用。
     ///
     /// ## 返回
     /// 返回一个空的 DmoWriter 对象

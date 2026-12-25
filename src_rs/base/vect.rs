@@ -1,10 +1,10 @@
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 #[pyclass(from_py_object)]
 #[derive(Clone)]
 pub struct Vec3 {
-    pub core: rswfn::base::Vec3,
+    pub core: rswfn_api::base::Vec3,
 }
 
 #[pymethods]
@@ -13,7 +13,7 @@ impl Vec3 {
     #[new]
     pub fn new(x: f64, y: f64, z: f64) -> PyResult<Self> {
         Ok(Self {
-            core: rswfn::base::Vec3::new(x, y, z),
+            core: rswfn_api::base::Vec3::new(x, y, z),
         })
     }
 
@@ -21,7 +21,7 @@ impl Vec3 {
     #[staticmethod]
     pub fn from_arr(vec: [f64; 3]) -> Self {
         Self {
-            core: rswfn::base::Vec3::from_arr(vec),
+            core: rswfn_api::base::Vec3::from_arr(vec),
         }
     }
 
@@ -29,7 +29,7 @@ impl Vec3 {
     #[staticmethod]
     pub fn from_vec(vec: Vec<f64>) -> Self {
         Self {
-            core: rswfn::base::Vec3::from_vec(&vec),
+            core: rswfn_api::base::Vec3::from_vec(&vec),
         }
     }
 
@@ -37,7 +37,7 @@ impl Vec3 {
     #[staticmethod]
     pub fn zero() -> Self {
         Self {
-            core: rswfn::base::Vec3::zero(),
+            core: rswfn_api::base::Vec3::zero(),
         }
     }
 
@@ -45,7 +45,7 @@ impl Vec3 {
     #[staticmethod]
     pub fn rand() -> Self {
         Self {
-            core: rswfn::base::Vec3::rand(),
+            core: rswfn_api::base::Vec3::rand(),
         }
     }
 

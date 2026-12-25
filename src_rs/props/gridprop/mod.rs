@@ -1,18 +1,17 @@
 pub mod density;
 pub mod dftgrid;
-pub mod potential;
 pub mod topolog;
 pub mod wfnfunc;
 
 use ndarray::{Array2, Array3};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArray3, PyArrayMethods};
 use pyo3::prelude::*;
-use rswfn;
-use rswfn::base::Vec3;
+use rswfn_api;
+use rswfn_api::base::Vec3;
 
 #[pyclass]
 pub struct LineGrid {
-    pub core: rswfn::props::gridprop::LineGrid,
+    pub core: rswfn_api::props::gridprop::LineGrid,
 }
 
 #[pymethods]
@@ -20,7 +19,7 @@ impl LineGrid {
     #[new]
     pub fn new() -> Self {
         Self {
-            core: rswfn::props::gridprop::LineGrid::new(),
+            core: rswfn_api::props::gridprop::LineGrid::new(),
         }
     }
 
@@ -38,7 +37,7 @@ impl LineGrid {
 
 #[pyclass]
 pub struct RectGrid {
-    pub core: rswfn::props::gridprop::RectGrid,
+    pub core: rswfn_api::props::gridprop::RectGrid,
 }
 
 #[pymethods]
@@ -46,7 +45,7 @@ impl RectGrid {
     #[new]
     pub fn new() -> Self {
         RectGrid {
-            core: rswfn::props::gridprop::RectGrid::new(),
+            core: rswfn_api::props::gridprop::RectGrid::new(),
         }
     }
 
@@ -109,12 +108,12 @@ impl RectGrid {
 
 #[pyclass]
 pub struct CubeGrid {
-    core: rswfn::props::gridprop::CubeGrid,
+    core: rswfn_api::props::gridprop::CubeGrid,
 }
 
 impl CubeGrid {
     /// 由底层对象包装成 Python 对象
-    pub fn from_core(core: rswfn::props::gridprop::CubeGrid) -> Self {
+    pub fn from_core(core: rswfn_api::props::gridprop::CubeGrid) -> Self {
         Self { core }
     }
 }
@@ -124,7 +123,7 @@ impl CubeGrid {
     #[new]
     pub fn new() -> Self {
         CubeGrid {
-            core: rswfn::props::gridprop::CubeGrid::new(),
+            core: rswfn_api::props::gridprop::CubeGrid::new(),
         }
     }
 
@@ -161,7 +160,7 @@ impl CubeGrid {
 #[pyclass(from_py_object)]
 #[derive(Clone)]
 pub struct GridVals {
-    pub core: rswfn::props::gridprop::GridVals,
+    pub core: rswfn_api::props::gridprop::GridVals,
 }
 
 #[pymethods]
@@ -178,7 +177,7 @@ impl GridVals {
         let val1 = val1.unwrap_or([0.0, 0.0, 0.0]);
         let val2 = val2.unwrap_or([[0.0; 3]; 3]);
         Self {
-            core: rswfn::props::gridprop::GridVals::new(val0, val1, val2),
+            core: rswfn_api::props::gridprop::GridVals::new(val0, val1, val2),
         }
     }
 
@@ -196,7 +195,7 @@ impl GridVals {
     #[staticmethod]
     pub fn non() -> Self {
         Self {
-            core: rswfn::props::gridprop::GridVals::non(),
+            core: rswfn_api::props::gridprop::GridVals::non(),
         }
     }
 
@@ -235,7 +234,7 @@ impl GridVals {
 }
 
 /// 把 rswfn 的格点函数值包装成 Python 对象
-pub fn wrap_gridvals(core: rswfn::props::gridprop::GridVals) -> GridVals {
+pub fn wrap_gridvals(core: rswfn_api::props::gridprop::GridVals) -> GridVals {
     GridVals { core }
 }
 
@@ -244,7 +243,6 @@ pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     density::register_module(&m)?;
     dftgrid::register_module(&m)?;
     wfnfunc::register_module(&m)?;
-    potential::register_module(&m)?;
     topolog::register_module(&m)?;
     m.add_class::<LineGrid>()?;
     m.add_class::<RectGrid>()?;
@@ -260,7 +258,7 @@ pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
 ///
 /// 返回 `(values, gradients, hessians)` 三元组。
 fn vals_split(
-    vals: &Vec<rswfn::props::gridprop::GridVals>,
+    vals: &Vec<rswfn_api::props::gridprop::GridVals>,
     level: usize,
 ) -> (Vec<f64>, Vec<Grad>, Vec<Hess>) {
     let mut vals0 = vec![];
@@ -295,7 +293,7 @@ pub fn hesss2array(hesss: Vec<Hess>) -> Array3<f64> {
 
 pub fn vals2numpy(
     py: Python,
-    vals: &Vec<rswfn::props::gridprop::GridVals>,
+    vals: &Vec<rswfn_api::props::gridprop::GridVals>,
     level: usize,
 ) -> (Py<PyArray1<f64>>, Py<PyArray2<f64>>, Py<PyArray3<f64>>) {
     let (vals, grad, hess) = vals_split(vals, level);

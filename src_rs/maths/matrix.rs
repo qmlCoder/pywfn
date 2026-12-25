@@ -1,5 +1,5 @@
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 /// 计算矩阵的逐元素乘积（Hadamard 积）
 ///
@@ -11,7 +11,7 @@ use rswfn;
 /// 返回两个矩阵逐元素相乘的结果
 #[pyfunction]
 pub fn ele_mat(matc: Vec<Vec<f64>>, mats: Vec<Vec<f64>>) -> PyResult<Vec<Vec<f64>>> {
-    Ok(rswfn::matrix::ele_mat(&matc, &mats))
+    Ok(rswfn_api::matrix::ele_mat(&matc, &mats))
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

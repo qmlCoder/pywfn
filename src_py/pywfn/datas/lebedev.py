@@ -6,6 +6,24 @@ from pywfn import _core
 
 core = _core.datas.lebedev  # type: ignore
 
+NSPH: list[int] = core.NSPH()  # type: ignore
+"""各球面格点等级对应的 Lebedev 点数表"""
+
+
+def cut_lsph(rad: float, lsph: int) -> int:
+    """根据径向距离与球面格点等级裁剪球面格点等级"""
+    return core.cut_lsph(rad, lsph)  # type: ignore
+
+
+def nsph2lsph(nsph: int) -> int:
+    """由球面格点数反查格点等级"""
+    return core.nsph2lsph(nsph)  # type: ignore
+
+
+def sph_grids(lsph: int) -> tuple[list[list[float]], list[float]]:
+    """生成指定等级的 Lebedev 球面格点与权重"""
+    return core.sph_grids(lsph)  # type: ignore
+
 
 def gen_oh(
     code: int, a: float, b: float, v: float

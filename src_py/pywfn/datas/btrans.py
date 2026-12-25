@@ -11,6 +11,14 @@ DMAT: np.ndarray = _core.datas.btrans.DMAT()  # type: ignore [ 6, 5]
 FMAT: np.ndarray = _core.datas.btrans.FMAT()  # type: ignore [10, 7]
 GMAT: np.ndarray = _core.datas.btrans.GMAT()  # type: ignore [15, 9]
 HMAT: np.ndarray = _core.datas.btrans.HMAT()  # type: ignore [21,11]
+PMAT: np.ndarray = _core.datas.btrans.PMAT()  # type: ignore
+SMAT: np.ndarray = _core.datas.btrans.SMAT()  # type: ignore
+DMAT_T: np.ndarray = _core.datas.btrans.DMAT_T()  # type: ignore
+FMAT_T: np.ndarray = _core.datas.btrans.FMAT_T()  # type: ignore
+GMAT_T: np.ndarray = _core.datas.btrans.GMAT_T()  # type: ignore
+HMAT_T: np.ndarray = _core.datas.btrans.HMAT_T()  # type: ignore
+PMAT_T: np.ndarray = _core.datas.btrans.PMAT_T()  # type: ignore
+SMAT_T: np.ndarray = _core.datas.btrans.SMAT_T()  # type: ignore
 
 def sph2car_tmat(ang: int) -> np.ndarray:
     return _core.datas.btrans.sph2car_tmat(ang) # type: ignore

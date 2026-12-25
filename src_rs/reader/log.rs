@@ -4,15 +4,15 @@ use std::collections::HashMap;
 
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::{Atoms, Basis, Coefs};
 use crate::reader::{GauJob, Nics, Vibe};
-use rswfn::reader::Reader;
+use rswfn_api::reader::Reader;
 
 #[pyclass]
 pub struct LogReader {
-    core: rswfn::reader::LogReader,
+    core: rswfn_api::reader::LogReader,
 }
 
 #[pymethods]
@@ -27,7 +27,7 @@ impl LogReader {
     #[new]
     pub fn new(path: String) -> PyResult<Self> {
         let reader = Self {
-            core: rswfn::reader::LogReader::new(&path),
+            core: rswfn_api::reader::LogReader::new(&path),
         };
         Ok(reader)
     }

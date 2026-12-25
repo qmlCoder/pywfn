@@ -1,7 +1,7 @@
 #![allow(non_snake_case)]
 
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::Mole;
 
@@ -22,7 +22,7 @@ pub fn rotate_points(
     axis: [f64; 3],
     angle: f64,
 ) -> Vec<[f64; 3]> {
-    rswfn::editor::rotate_points(&points, &cent, &axis, angle)
+    rswfn_api::editor::rotate_points(&points, &cent, &axis, angle)
 }
 
 #[pyclass]
@@ -51,7 +51,7 @@ impl Editor {
     /// ## 返回
     /// - 相连原子的索引列表
     pub fn get_group(&self, atm: usize, excludes: Vec<usize>) -> Vec<usize> {
-        let editor = rswfn::editor::Editor::new(&self.mole.core);
+        let editor = rswfn_api::editor::Editor::new(&self.mole.core);
         editor.get_group(atm, &excludes)
     }
 
@@ -66,7 +66,7 @@ impl Editor {
     /// ## 返回
     /// - 修改后的新分子对象
     pub fn set_bl_by(&self, a1: usize, a2: usize, value: f64, stype: usize) -> Mole {
-        let editor = rswfn::editor::Editor::new(&self.mole.core);
+        let editor = rswfn_api::editor::Editor::new(&self.mole.core);
         Mole {
             core: editor.set_bl_by(a1, a2, value, stype),
         }
@@ -84,7 +84,7 @@ impl Editor {
     /// ## 返回
     /// - 修改后的新分子对象
     pub fn set_ba_by(&self, a1: usize, a2: usize, a3: usize, value: f64, btype: usize) -> Mole {
-        let editor = rswfn::editor::Editor::new(&self.mole.core);
+        let editor = rswfn_api::editor::Editor::new(&self.mole.core);
         Mole {
             core: editor.set_ba_by(a1, a2, a3, value, btype),
         }
@@ -101,7 +101,7 @@ impl Editor {
     /// ## 返回
     /// - 修改后的新分子对象
     pub fn set_da_by(&self, a1: usize, a2: usize, value: f64, rtype: usize) -> Mole {
-        let editor = rswfn::editor::Editor::new(&self.mole.core);
+        let editor = rswfn_api::editor::Editor::new(&self.mole.core);
         Mole {
             core: editor.set_da_by(a1, a2, value, rtype),
         }

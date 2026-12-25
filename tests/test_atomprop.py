@@ -1,8 +1,8 @@
 from pathlib import Path
 
 import numpy as np
-from pywfn.props.atomprop import activity, charge, direction
 from pywfn.base import Mole
+from pywfn.props.atomprop import activity, charge, direction
 
 root = Path(__file__).parent.parent
 

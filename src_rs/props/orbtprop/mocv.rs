@@ -1,6 +1,6 @@
 use numpy::{IntoPyArray, PyArray2, PyArrayMethods};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::Mole;
 
@@ -21,13 +21,13 @@ pub enum MocvKind {
 
 impl MocvDest {
     /// 转换为 rswfn 中的枚举
-    pub fn to_core(&self) -> rswfn::props::orbtprop::mocv::MocvDest {
+    pub fn to_core(&self) -> rswfn_api::props::orbtprop::mocv::MocvDest {
         match &self.kind {
-            MocvKind::PiProperty => rswfn::props::orbtprop::mocv::MocvDest::PiProperty,
+            MocvKind::PiProperty => rswfn_api::props::orbtprop::mocv::MocvDest::PiProperty,
             MocvKind::OrderDecom(dtype) => {
-                rswfn::props::orbtprop::mocv::MocvDest::OrderDecom(dtype.to_core())
+                rswfn_api::props::orbtprop::mocv::MocvDest::OrderDecom(dtype.to_core())
             }
-            MocvKind::RoundOrder => rswfn::props::orbtprop::mocv::MocvDest::RoundOrder,
+            MocvKind::RoundOrder => rswfn_api::props::orbtprop::mocv::MocvDest::RoundOrder,
         }
     }
 }
@@ -78,12 +78,12 @@ pub enum OrderDType {
 
 impl OrderDType {
     /// 转换为 rswfn 中的枚举
-    pub fn to_core(&self) -> rswfn::props::orbtprop::mocv::OrderDType {
+    pub fn to_core(&self) -> rswfn_api::props::orbtprop::mocv::OrderDType {
         match self {
-            OrderDType::SI => rswfn::props::orbtprop::mocv::OrderDType::SI,
-            OrderDType::PI => rswfn::props::orbtprop::mocv::OrderDType::PI,
-            OrderDType::DE => rswfn::props::orbtprop::mocv::OrderDType::DE,
-            OrderDType::PH => rswfn::props::orbtprop::mocv::OrderDType::PH,
+            OrderDType::SI => rswfn_api::props::orbtprop::mocv::OrderDType::SI,
+            OrderDType::PI => rswfn_api::props::orbtprop::mocv::OrderDType::PI,
+            OrderDType::DE => rswfn_api::props::orbtprop::mocv::OrderDType::DE,
+            OrderDType::PH => rswfn_api::props::orbtprop::mocv::OrderDType::PH,
         }
     }
 }
@@ -105,7 +105,7 @@ fn mocv(
     let L = L.readonly().as_array().to_owned();
     let rcoefs = rcoefs.readonly().as_array().to_owned();
     let keeps = keeps.readonly().as_array().to_owned();
-    rswfn::props::orbtprop::mocv::mocv(&L, &rcoefs, &keeps)
+    rswfn_api::props::orbtprop::mocv::mocv(&L, &rcoefs, &keeps)
         .into_pyarray(py)
         .unbind()
 }
@@ -117,7 +117,7 @@ fn mocv(
 /// - `dest`: 分子轨道系数的用途
 #[pyfunction]
 fn mocv_atos(mole: Mole, dest: MocvDest) -> Vec<usize> {
-    rswfn::props::orbtprop::mocv::mocv_atos(&mole.core, &dest.to_core())
+    rswfn_api::props::orbtprop::mocv::mocv_atos(&mole.core, &dest.to_core())
 }
 
 /// 获取参与分子轨道系数变换的基函数符号
@@ -127,86 +127,86 @@ fn mocv_atos(mole: Mole, dest: MocvDest) -> Vec<usize> {
 /// - `geom`: 几何结构类型
 #[pyfunction]
 fn mocv_syms(dest: MocvDest, geom: usize) -> Vec<String> {
-    rswfn::props::orbtprop::mocv::mocv_syms(&dest.to_core(), geom)
+    rswfn_api::props::orbtprop::mocv::mocv_syms(&dest.to_core(), geom)
 }
 
 #[pyfunction]
 fn get_tmat(py: Python, num: usize, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::get_tmat(num, &L);
+    let tmat = rswfn_api::props::orbtprop::mocv::get_tmat(num, &L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn get_tmat_sph(py: Python, num: usize, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::get_tmat_sph(num, &L);
+    let tmat = rswfn_api::props::orbtprop::mocv::get_tmat_sph(num, &L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn get_tmat_car(py: Python, num: usize, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::get_tmat_car(num, &L);
+    let tmat = rswfn_api::props::orbtprop::mocv::get_tmat_car(num, &L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn tmat_s(py: Python, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::tmat_s(&L);
+    let tmat = rswfn_api::props::orbtprop::mocv::tmat_s(&L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn tmat_p(py: Python, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::tmat_p(&L);
+    let tmat = rswfn_api::props::orbtprop::mocv::tmat_p(&L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn tmat_d(py: Python, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::tmat_d(&L);
+    let tmat = rswfn_api::props::orbtprop::mocv::tmat_d(&L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn tmat_f(py: Python, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::tmat_f(&L);
+    let tmat = rswfn_api::props::orbtprop::mocv::tmat_f(&L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn tmat_g(py: Python, L: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
     let L = L.readonly().as_array().to_owned();
-    let tmat = rswfn::props::orbtprop::mocv::tmat_g(&L);
+    let tmat = rswfn_api::props::orbtprop::mocv::tmat_g(&L);
     tmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn get_nmat(py: Python, lmns: Vec<[usize; 3]>) -> Py<PyArray2<f64>> {
-    let nmat = rswfn::props::orbtprop::mocv::get_nmat(&lmns);
+    let nmat = rswfn_api::props::orbtprop::mocv::get_nmat(&lmns);
     nmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn nmat_d(py: Python) -> Py<PyArray2<f64>> {
-    let nmat = rswfn::props::orbtprop::mocv::nmat_d();
+    let nmat = rswfn_api::props::orbtprop::mocv::nmat_d();
     nmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn nmat_f(py: Python) -> Py<PyArray2<f64>> {
-    let nmat = rswfn::props::orbtprop::mocv::nmat_f();
+    let nmat = rswfn_api::props::orbtprop::mocv::nmat_f();
     nmat.into_pyarray(py).unbind()
 }
 
 #[pyfunction]
 fn nmat_g(py: Python) -> Py<PyArray2<f64>> {
-    let nmat = rswfn::props::orbtprop::mocv::nmat_g();
+    let nmat = rswfn_api::props::orbtprop::mocv::nmat_g();
     nmat.into_pyarray(py).unbind()
 }
 

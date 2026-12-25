@@ -3,8 +3,8 @@ use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use std::collections::HashMap;
 
-use rswfn;
-use rswfn::base::Vec3;
+use rswfn_api;
+use rswfn_api::base::Vec3;
 
 use crate::base::{Mole, Stm};
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods};
@@ -17,8 +17,8 @@ pub struct Calculator {
 
 impl Calculator {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::props::atomprop::charge::Calculator<'_> {
-        let mut caler = rswfn::props::atomprop::charge::Calculator::new(&self.mole.core);
+    fn caler(&self) -> rswfn_api::props::atomprop::charge::Calculator<'_> {
+        let mut caler = rswfn_api::props::atomprop::charge::Calculator::new(&self.mole.core);
         caler.atms = &self.atms;
         caler
     }
@@ -245,7 +245,7 @@ pub fn mulliken(
 ) -> Vec<f64> {
     let dmat = dmat.readonly().as_array().to_owned();
     let smat = smat.readonly().as_array().to_owned();
-    rswfn::props::atomprop::charge::mulliken(&dmat, &smat, &uplo)
+    rswfn_api::props::atomprop::charge::mulliken(&dmat, &smat, &uplo)
 }
 
 /// 计算 Löwdin 布居分析（独立函数）
@@ -267,7 +267,7 @@ pub fn lowdin(
 ) -> Vec<f64> {
     let dmat = dmat.readonly().as_array().to_owned();
     let smat = smat.readonly().as_array().to_owned();
-    rswfn::props::atomprop::charge::lowdin(&dmat, &smat, &uplo)
+    rswfn_api::props::atomprop::charge::lowdin(&dmat, &smat, &uplo)
 }
 
 /// 计算 Hirshfeld 布居分析（独立函数）
@@ -293,7 +293,7 @@ pub fn hirshfeld(
     mole_dens: Vec<f64>,
     pro_mole_dens: Vec<f64>,
 ) -> Vec<f64> {
-    rswfn::props::atomprop::charge::hirshfeld(
+    rswfn_api::props::atomprop::charge::hirshfeld(
         atom_nucs,
         atom_xyzs,
         &mole_grids,
@@ -314,7 +314,7 @@ pub fn hirshfeld(
 #[pyfunction]
 pub fn qmat2eles(qmat: Bound<'_, PyArray2<f64>>, uplo: Vec<[usize; 2]>) -> Vec<f64> {
     let qmat = qmat.readonly().as_array().to_owned();
-    rswfn::props::atomprop::charge::qmat2eles(&qmat, &uplo)
+    rswfn_api::props::atomprop::charge::qmat2eles(&qmat, &uplo)
 }
 
 pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {

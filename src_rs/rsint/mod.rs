@@ -6,7 +6,7 @@ use crate::base::{Mole, Stm};
 use ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2, PyArrayMethods, PyReadonlyArray2};
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 #[pyclass]
 pub struct RsInt {
@@ -15,8 +15,8 @@ pub struct RsInt {
 
 impl RsInt {
     // 提取公共的 calculator 创建逻辑
-    fn caler(&self) -> rswfn::rsint::RsInt<'_> {
-        rswfn::rsint::RsInt::new(&self.mole.core)
+    fn caler(&self) -> rswfn_api::rsint::RsInt<'_> {
+        rswfn_api::rsint::RsInt::new(&self.mole.core)
     }
 }
 
@@ -90,32 +90,29 @@ impl RsInt {
         [smat, tmat, vmat]
     }
 
-    /// 把笛卡尔基下的单电子积分矩阵变换到球谐基
+    /// 在指定原子集合上同时计算三个单电子矩阵
     ///
     /// ## 参数
     /// - `py`: Python 解释器标记
-    /// - `car_mat`: 笛卡尔基下的积分矩阵（二维 NumPy 数组）
+    /// - `atms`: 原子索引列表
+    /// - `cals`: 指定哪些矩阵需要计算，[calc_s, calc_t, calc_v]
+    /// - `form`: 积分格式，可选 "raw"、"sph" 或 "car"
     ///
     /// ## 返回
-    /// 返回球谐基下的二维 NumPy 数组
-    pub fn mat1e_sph(&self, py: Python, car_mat: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
-        let car_mat = car_mat.readonly().as_array().to_owned();
-        let mat = self.caler().mat1e_sph(&car_mat);
-        mat.into_pyarray(py).unbind()
-    }
-
-    /// 把积分矩阵变换回未归一化的原始基
-    ///
-    /// ## 参数
-    /// - `py`: Python 解释器标记
-    /// - `car_mat`: 笛卡尔基下的积分矩阵（二维 NumPy 数组）
-    ///
-    /// ## 返回
-    /// 返回原始基下的二维 NumPy 数组
-    pub fn mat1e_raw(&self, py: Python, car_mat: Bound<'_, PyArray2<f64>>) -> Py<PyArray2<f64>> {
-        let car_mat = car_mat.readonly().as_array().to_owned();
-        let mat = self.caler().mat1e_raw(&car_mat);
-        mat.into_pyarray(py).unbind()
+    /// 返回一个包含三个二维 NumPy 数组的数组 [S, T, V]
+    pub fn mat1e_atms(
+        &self,
+        py: Python,
+        atms: Vec<usize>,
+        cals: [usize; 3],
+        form: String,
+    ) -> [Py<PyArray2<f64>>; 3] {
+        let [smat, tmat, vmat] = self.caler().mat1e_atms(&atms, cals, &form);
+        [
+            smat.into_pyarray(py).unbind(),
+            tmat.into_pyarray(py).unbind(),
+            vmat.into_pyarray(py).unbind(),
+        ]
     }
 
     /// 在局域坐标系下同时计算三个单电子矩阵
@@ -144,10 +141,10 @@ impl RsInt {
 
 /// 双电子积分张量
 ///
-/// 底层为 `rswfn::rsint::Mat2e`，按四个基函数下标 `(i, j, k, l)` 存取。
+/// 底层为 `rswfn_api::rsint::Mat2e`，按四个基函数下标 `(i, j, k, l)` 存取。
 #[pyclass]
 pub struct Mat2e {
-    pub core: rswfn::rsint::Mat2e,
+    pub core: rswfn_api::rsint::Mat2e,
 }
 
 #[pymethods]
@@ -162,7 +159,7 @@ impl Mat2e {
     #[new]
     pub fn new(nato: usize) -> Self {
         Self {
-            core: rswfn::rsint::Mat2e::new(nato),
+            core: rswfn_api::rsint::Mat2e::new(nato),
         }
     }
 
@@ -231,15 +228,14 @@ impl Mat2e {
 
 /// 双电子积分引擎
 ///
-/// 封装 `rswfn::rsint::Engine`，负责双电子积分的预筛与分块。
+/// 封装 `rswfn_api::rsint::Engine`，负责双电子积分的预筛与分块。
 ///
 /// 由于上游 `Engine` 以借用方式持有 `Mole`，Python 对象中保存的是重建引擎
-/// 所需的参数（`mole`、`form`、`screen`、`max_mem`），每次调用时按参数重建引擎，
+/// 所需的参数（`mole`、`screen`、`max_mem`），每次调用时按参数重建引擎，
 /// 计算结果与一次构建完全一致。
 #[pyclass]
 pub struct Engine {
     pub mole: Mole,
-    pub form: String,
     pub screen: f64,
     pub max_mem: usize,
     pub time_build: f64,
@@ -249,8 +245,8 @@ pub struct Engine {
 
 impl Engine {
     /// 按当前参数重建底层积分引擎
-    fn caler(&self) -> rswfn::rsint::Engine<'_> {
-        rswfn::rsint::Engine::new(&self.mole.core, &self.form, self.screen, self.max_mem)
+    fn caler(&self) -> rswfn_api::rsint::Engine<'_> {
+        rswfn_api::rsint::Engine::new(&self.mole.core, self.screen, self.max_mem)
     }
 }
 
@@ -262,16 +258,15 @@ impl Engine {
     ///
     /// ## 参数
     /// - `mole`: 分子对象
-    /// - `form`: 基函数形式，可选 "sph" 或 "car"
     /// - `screen`: 积分预筛阈值
     /// - `max_mem`: 允许使用的最大内存（字节）
     ///
     /// ## 返回
     /// 返回一个 Engine 对象
     #[new]
-    pub fn new(mole: Mole, form: String, screen: f64, max_mem: usize) -> Self {
+    pub fn new(mole: Mole, screen: f64, max_mem: usize) -> Self {
         let (time_build, nblock, mem_bytes) = {
-            let engine = rswfn::rsint::Engine::new(&mole.core, &form, screen, max_mem);
+            let engine = rswfn_api::rsint::Engine::new(&mole.core, screen, max_mem);
             (
                 engine.time_build.as_secs_f64(),
                 engine.nblock,
@@ -280,7 +275,6 @@ impl Engine {
         };
         Self {
             mole,
-            form,
             screen,
             max_mem,
             time_build,
@@ -303,18 +297,6 @@ impl Engine {
         self.mole = Mole {
             core: mole.core.clone(),
         };
-    }
-
-    /// 基函数形式，可选 "sph" 或 "car"
-    #[getter(form)]
-    pub fn get_form(&self) -> String {
-        self.form.clone()
-    }
-
-    /// 设置基函数形式
-    #[setter(form)]
-    pub fn set_form(&mut self, form: String) {
-        self.form = form;
     }
 
     /// 积分预筛阈值
@@ -402,11 +384,10 @@ impl Engine {
     ) -> Mat2e {
         let tmats: Vec<Array2<f64>> = tmats.iter().map(|t| t.as_array().to_owned()).collect();
         let mole = self.mole.core.clone();
-        let form = self.form.clone();
         let screen = self.screen;
         let max_mem = self.max_mem;
         let core = py.detach(move || {
-            let engine = rswfn::rsint::Engine::new(&mole, &form, screen, max_mem);
+            let engine = rswfn_api::rsint::Engine::new(&mole, screen, max_mem);
             engine.mat2e_local_pi(&tmats, &pi_comp, npi)
         });
         Mat2e { core }
@@ -427,11 +408,10 @@ impl Engine {
     ) -> (Py<PyArray2<f64>>, Py<PyArray2<f64>>) {
         let dmat = dmat.readonly().as_array().to_owned();
         let mole = self.mole.core.clone();
-        let form = self.form.clone();
         let screen = self.screen;
         let max_mem = self.max_mem;
         let (jmat, kmat) = py.detach(move || {
-            let engine = rswfn::rsint::Engine::new(&mole, &form, screen, max_mem);
+            let engine = rswfn_api::rsint::Engine::new(&mole, screen, max_mem);
             engine.jk(&dmat)
         });
         (
@@ -465,11 +445,10 @@ impl Engine {
         let d_a = d_a.readonly().as_array().to_owned();
         let d_b = d_b.readonly().as_array().to_owned();
         let mole = self.mole.core.clone();
-        let form = self.form.clone();
         let screen = self.screen;
         let max_mem = self.max_mem;
         let (jmat, kamat, kbmat) = py.detach(move || {
-            let engine = rswfn::rsint::Engine::new(&mole, &form, screen, max_mem);
+            let engine = rswfn_api::rsint::Engine::new(&mole, screen, max_mem);
             engine.jk_spin(&d_tot, &d_a, &d_b)
         });
         (
@@ -482,7 +461,7 @@ impl Engine {
 
 /// 静电势（ESP）计算器
 ///
-/// 封装 `rswfn::rsint::EspCalculator`。上游对象不持有 `Mole` 的所有权，
+/// 封装 `rswfn_api::rsint::EspCalculator`。上游对象不持有 `Mole` 的所有权，
 /// 因此 Python 对象中保存分子与密度矩阵，每次调用时按需重建计算器。
 #[pyclass]
 pub struct EspCalculator {
@@ -492,8 +471,8 @@ pub struct EspCalculator {
 
 impl EspCalculator {
     /// 按当前分子与密度矩阵重建底层计算器
-    fn caler(&self) -> rswfn::rsint::EspCalculator {
-        rswfn::rsint::EspCalculator::new(&self.mole.core, &self.dmat)
+    fn caler(&self) -> rswfn_api::rsint::EspCalculator {
+        rswfn_api::rsint::EspCalculator::new(&self.mole.core, &self.dmat)
     }
 }
 
@@ -560,7 +539,7 @@ impl EspCalculator {
 /// 返回对应的一维下标
 #[pyfunction]
 pub fn get_2eid(i: usize, j: usize, k: usize, l: usize) -> usize {
-    rswfn::rsint::get_2eid(i, j, k, l)
+    rswfn_api::rsint::get_2eid(i, j, k, l)
 }
 
 /// 由积分张量与密度矩阵计算库仑（J）与交换（K）矩阵
@@ -579,7 +558,7 @@ pub fn jk_mat(
     emat: PyRef<'_, Mat2e>,
 ) -> (Py<PyArray2<f64>>, Py<PyArray2<f64>>) {
     let dmat = dmat.readonly().as_array().to_owned();
-    let (jmat, kmat) = rswfn::rsint::jk_mat(&dmat, &emat.core);
+    let (jmat, kmat) = rswfn_api::rsint::jk_mat(&dmat, &emat.core);
     (
         jmat.into_pyarray(py).unbind(),
         kmat.into_pyarray(py).unbind(),

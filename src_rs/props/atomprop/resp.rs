@@ -2,7 +2,7 @@
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use rswfn;
+use rswfn_api;
 
 use crate::base::Mole;
 
@@ -17,10 +17,10 @@ pub enum EspType {
 }
 
 impl EspType {
-    fn to_core(&self) -> rswfn::props::atomprop::resp::EspType {
+    fn to_core(&self) -> rswfn_api::props::atomprop::resp::EspType {
         match self {
-            EspType::Total => rswfn::props::atomprop::resp::EspType::Total,
-            EspType::Electronic => rswfn::props::atomprop::resp::EspType::Electronic,
+            EspType::Total => rswfn_api::props::atomprop::resp::EspType::Total,
+            EspType::Electronic => rswfn_api::props::atomprop::resp::EspType::Electronic,
         }
     }
 }
@@ -57,8 +57,8 @@ impl Default for RespOptions {
 }
 
 impl RespOptions {
-    fn to_core(&self) -> rswfn::props::atomprop::resp::RespOptions {
-        rswfn::props::atomprop::resp::RespOptions {
+    fn to_core(&self) -> rswfn_api::props::atomprop::resp::RespOptions {
+        rswfn_api::props::atomprop::resp::RespOptions {
             layer_scales: self.layer_scales.clone(),
             pt_density: self.pt_density,
             hyper_a1: self.hyper_a1,
@@ -115,7 +115,7 @@ impl RespOptions {
     /// 使用 rswfn 的默认参数
     #[staticmethod]
     pub fn default() -> Self {
-        let core = rswfn::props::atomprop::resp::RespOptions::default();
+        let core = rswfn_api::props::atomprop::resp::RespOptions::default();
         Self {
             layer_scales: core.layer_scales,
             pt_density: core.pt_density,
@@ -126,8 +126,8 @@ impl RespOptions {
             conv: core.conv,
             two_stage: core.two_stage,
             esp_type: match core.esp_type {
-                rswfn::props::atomprop::resp::EspType::Total => EspType::Total,
-                rswfn::props::atomprop::resp::EspType::Electronic => EspType::Electronic,
+                rswfn_api::props::atomprop::resp::EspType::Total => EspType::Total,
+                rswfn_api::props::atomprop::resp::EspType::Electronic => EspType::Electronic,
             },
         }
     }
@@ -248,7 +248,7 @@ pub struct RespResult {
 }
 
 impl RespResult {
-    fn from_core(core: rswfn::props::atomprop::resp::RespResult) -> Self {
+    fn from_core(core: rswfn_api::props::atomprop::resp::RespResult) -> Self {
         Self {
             charges: core.charges,
             stage1: core.stage1,
@@ -329,8 +329,8 @@ pub struct Calculator {
 
 impl Calculator {
     /// 创建底层的 RESP 计算器
-    fn caler(&self) -> rswfn::props::atomprop::resp::Calculator<'_> {
-        let mut caler = rswfn::props::atomprop::resp::Calculator::new(&self.mole.core);
+    fn caler(&self) -> rswfn_api::props::atomprop::resp::Calculator<'_> {
+        let mut caler = rswfn_api::props::atomprop::resp::Calculator::new(&self.mole.core);
         caler.atms = &self.atms;
         caler
     }

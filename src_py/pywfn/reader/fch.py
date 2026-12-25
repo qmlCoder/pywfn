@@ -9,7 +9,7 @@ from pywfn.base.basis import Basis
 from pywfn.base.coefs import Coefs
 from pywfn.base.atoms import Atoms, Stm
 from pywfn import _core
-from pywfn.reader import _wrap_stm
+from pywfn.reader import _wrap_gau_job, _wrap_stm
 
 
 class FchReader:  # type: ignore
@@ -105,3 +105,12 @@ class FchReader:  # type: ignore
             轨道能量列表, 轨道占据数列表, 轨道系数矩阵)
         """
         return self.core.read_coefs()
+
+    def read_gau_job(self) -> "GauJob | None":
+        """读取高斯任务信息
+
+        Returns:
+            GauJob | None: 任务信息；文件中没有时返回 None
+        """
+        core_job = self.core.read_gau_job()
+        return None if core_job is None else _wrap_gau_job(core_job)
