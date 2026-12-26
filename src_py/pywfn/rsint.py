@@ -198,6 +198,30 @@ class Engine:
         """
         self.core = _core.rsint.Engine(mole.core, screen, max_mem)  # type: ignore
 
+    @classmethod
+    def new_with_omega(
+        cls, mole: Mole, screen: float, max_mem: int, omega: float
+    ) -> "Engine":
+        """创建使用 range-separated（erf）双电子积分的引擎
+
+        `omega > 0` 时 libcint 计算 `erf(omega * r12) / r12` 的长程积分
+        （仅用于 range-separated 杂化泛函的精确交换）。`omega == 0` 与 `new` 相同。
+
+        Args:
+            mole: 分子对象
+            screen: 积分预筛阈值
+            max_mem: 允许使用的最大内存（字节）
+            omega: range-separation 参数（逆 Bohr）
+
+        Returns:
+            Engine: 双电子积分引擎
+        """
+        obj = cls.__new__(cls)
+        obj.core = _core.rsint.Engine.new_with_omega(
+            mole.core, screen, max_mem, omega
+        )  # type: ignore
+        return obj
+
     @property
     def mole(self) -> Mole:
         """引擎所属的分子对象"""

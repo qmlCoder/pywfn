@@ -1,70 +1,40 @@
 """
 交换关联泛函（XC）计算
 
-对应 rswfn 的 `rsxcs` 模块，提供密度泛函的各个组成成分（LDA/GGA、交换/相关）、
-泛函定义，以及它们在 RKS/UKS 下的能量密度与势的求值。
+对应 rswfn 的 `rsxcs` 模块，提供 DFT 计算中常用的泛函：B3LYP、PBE0、M06-L、
+M06-2X、wB97XD，以及方法标签 `HF`；每个泛函在内部映射到一个或多个 libxc 分量，
+由 `rsxcs` 后端求值。
 
-- 成分选择：`XcComponent.LdaX`、`XcComponent.B88` 等
 - 泛函定义：`XcFunc.B3LYP`、`XcFunc.from_name("b3lyp")` 等
-- 求值：`eval_rks` / `eval_uks`（单个成分）、`RsXcs`（整个泛函）
+- 元数据：`func_infos()`、`supported()`、`supported_names()`
+- 求值：`RsXcs`（整个泛函）
 """
 
 from pywfn import _core
 
 
-class XcComponent:
-    """交换关联泛函的组成成分
-
-    每个成分对应一种具体的密度泛函近似，例如 LDA 交换（LdaX）、
-    相关（Vwn5 / Vwn3 / Lyp / P86 / PbeC）、GGA 交换（B88 / PbeX）等。
-    直接使用类属性选择成分，例如 `XcComponent.B88`。
-    """
-
-    LdaX = _core.rsxcs.XcComponent.LdaX  # type: ignore # LDA 交换
-    Vwn5 = _core.rsxcs.XcComponent.Vwn5  # type: ignore # VWN5 相关（LDA）
-    Vwn3 = _core.rsxcs.XcComponent.Vwn3  # type: ignore # VWN3 相关（LDA）
-    B88 = _core.rsxcs.XcComponent.B88  # type: ignore # B88 交换（GGA）
-    Lyp = _core.rsxcs.XcComponent.Lyp  # type: ignore # LYP 相关（GGA）
-    P86 = _core.rsxcs.XcComponent.P86  # type: ignore # P86 相关（GGA）
-    PbeX = _core.rsxcs.XcComponent.PbeX  # type: ignore # PBE 交换（GGA）
-    PbeC = _core.rsxcs.XcComponent.PbeC  # type: ignore # PBE 相关（GGA）
-
-    ALL = _core.rsxcs.XcComponent.ALL  # type: ignore # 所有内置成分
-
-    @staticmethod
-    def is_gga(comp: "_core.rsxcs.XcComponent") -> bool:
-        """该成分是否为广义梯度近似（GGA）
-
-        Args:
-            comp: 泛函成分，如 `XcComponent.B88`
-
-        Returns:
-            bool: GGA 成分返回 True，纯 LDA 成分返回 False
-        """
-        return comp.is_gga()
-
-
 class XcFunc:
-    """交换关联泛函
+    """项目支持的 DFT 泛函（内部映射到 libxc 分量）
 
-    内置 Svwn5、BLYP、BP86、PBE、PBE0、B3LYP 六种泛函，也支持通过
-    `XcFunc.External(id)` 引用外部注册的泛函。
     直接使用类属性选择泛函，例如 `XcFunc.B3LYP`。
+    `HF` 不是 DFT 泛函，不出现在 `supported` / `supported_names` 中，
+    只为那些「需要指出波函数用的是什么泛函」的路径提供统一表示。
     """
 
-    Svwn5 = _core.rsxcs.XcFunc.Svwn5  # type: ignore # Svwn5（LDA）
-    BLYP = _core.rsxcs.XcFunc.BLYP  # type: ignore # BLYP（GGA）
-    BP86 = _core.rsxcs.XcFunc.BP86  # type: ignore # BP86（GGA）
-    PBE = _core.rsxcs.XcFunc.PBE  # type: ignore # PBE（GGA）
-    PBE0 = _core.rsxcs.XcFunc.PBE0  # type: ignore # PBE0（杂化）
-    B3LYP = _core.rsxcs.XcFunc.B3LYP  # type: ignore # B3LYP（杂化）
-    HF = _core.rsxcs.XcFunc.HF  # type: ignore # Hartree-Fock（仅精确交换）
-
-    ALL = _core.rsxcs.XcFunc.ALL  # type: ignore # 所有内置泛函
+    HF = _core.rsxcs.XcFunc.HF  # type: ignore # Hartree-Fock（无 DFT 分量）
+    B3LYP = _core.rsxcs.XcFunc.B3LYP  # type: ignore # B3LYP（hyb_gga_xc_b3lyp）
+    PBE0 = _core.rsxcs.XcFunc.PBE0  # type: ignore # PBE0（hyb_gga_xc_pbeh）
+    M06L = _core.rsxcs.XcFunc.M06L  # type: ignore # M06-L（mgga_x_m06_l + mgga_c_m06_l）
+    M062X = _core.rsxcs.XcFunc.M062X  # type: ignore # M06-2X（hyb_mgga_x_m06_2x + mgga_c_m06_2x）
+    WB97XD = _core.rsxcs.XcFunc.WB97XD  # type: ignore # wB97XD（range-separated 杂化）
 
     @staticmethod
     def from_name(name: str) -> "_core.rsxcs.XcFunc | None":
-        """按名称查找泛函（不区分大小写）
+        """从泛函名解析（忽略大小写、连字符与下划线）
+
+        支持常用名 `B3LYP`、`PBE0`（`pbeh`/`pbe1pbe`）、`M06-L`/`m06l`、
+        `M06-2X`/`m062x`、`wB97XD`，以及方法标签 `hf`/`rhf`/`uhf`。
+        不接受 libxc / rsxcs 短名或其它组合写法。
 
         Args:
             name: 泛函名称，如 "b3lyp"
@@ -75,16 +45,156 @@ class XcFunc:
         return _core.rsxcs.XcFunc.from_name(name)  # type: ignore
 
     @staticmethod
-    def External(id: int) -> "_core.rsxcs.XcFunc":
-        """引用外部注册的泛函
+    def name(func: "_core.rsxcs.XcFunc") -> str:
+        """规范名称（如 `B3LYP`、`M06-2X`、`wB97XD`；HF 为 `HF`）
 
         Args:
-            id: 外部泛函编号
+            func: 泛函对象
 
         Returns:
-            _core.rsxcs.XcFunc: 对应的泛函对象
+            str: 规范名称
         """
-        return _core.rsxcs.XcFunc.External(id)  # type: ignore
+        return func.name()
+
+    @staticmethod
+    def exact_x(func: "_core.rsxcs.XcFunc") -> float:
+        """精确（Hartree-Fock）交换系数
+
+        全局杂化泛函为混合系数 `cam_alpha`；range-separated 泛函返回长程精确
+        交换系数 `cam_alpha`（完整算符请用 `exchange_weights`）。
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            float: 精确交换系数
+        """
+        return func.exact_x()
+
+    @staticmethod
+    def exchange_weights(func: "_core.rsxcs.XcFunc") -> tuple[float, float]:
+        """精确交换算符权重 `(w_full, w_lr)`
+
+        精确交换算符为 `w_full * (1/r12) + w_lr * erf(ω r12) / r12`（ω 为
+        `cam_omega`）；全局杂化与纯泛函的 `w_lr == 0`。
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            tuple[float, float]: `(w_full, w_lr)`
+        """
+        return func.exchange_weights()
+
+    @staticmethod
+    def range_separation_omega(func: "_core.rsxcs.XcFunc") -> float | None:
+        """若精确交换需要 range-separated（erf）积分，返回 `ω`（逆 Bohr）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            float | None: range-separation 参数 ω；不需要时返回 None
+        """
+        return func.range_separation_omega()
+
+    @staticmethod
+    def cam_alpha(func: "_core.rsxcs.XcFunc") -> float:
+        """libxc 的 `cam_alpha`（长程精确交换比例）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            float: cam_alpha
+        """
+        return func.cam_alpha()
+
+    @staticmethod
+    def cam_beta(func: "_core.rsxcs.XcFunc") -> float:
+        """libxc 的 `cam_beta`（短程精确交换附加比例）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            float: cam_beta
+        """
+        return func.cam_beta()
+
+    @staticmethod
+    def cam_omega(func: "_core.rsxcs.XcFunc") -> float:
+        """libxc 的 `cam_omega`（range-separation 参数，逆 Bohr）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            float: cam_omega
+        """
+        return func.cam_omega()
+
+    @staticmethod
+    def is_range_separated(func: "_core.rsxcs.XcFunc") -> bool:
+        """是否为 range-separated 杂化泛函
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            bool: 是 range-separated 杂化时返回 True
+        """
+        return func.is_range_separated()
+
+    @staticmethod
+    def is_hf(func: "_core.rsxcs.XcFunc") -> bool:
+        """是否为 Hartree-Fock（没有交换相关项）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            bool: 是 HF 时返回 True
+        """
+        return func.is_hf()
+
+    @staticmethod
+    def is_hybrid(func: "_core.rsxcs.XcFunc") -> bool:
+        """是否为杂化泛函（含精确交换的 DFT 泛函）
+
+        HF 的精确交换系数虽然为 1，但它没有 DFT 分量，不算杂化泛函。
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            bool: 是杂化泛函时返回 True
+        """
+        return func.is_hybrid()
+
+    @staticmethod
+    def needs_tau(func: "_core.rsxcs.XcFunc") -> bool:
+        """是否为 meta-GGA（求值需要动能密度 `τ`）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            bool: 是 meta-GGA 时返回 True
+        """
+        return func.needs_tau()
+
+    @staticmethod
+    def family(func: "_core.rsxcs.XcFunc") -> str:
+        """泛函家族标签（如 `杂化 GGA`、`杂化 MGGA`、`range-separated 杂化 GGA`）
+
+        Args:
+            func: 泛函对象
+
+        Returns:
+            str: 家族标签
+        """
+        return func.family()
 
     @staticmethod
     def describe(func: "_core.rsxcs.XcFunc") -> str:
@@ -98,18 +208,6 @@ class XcFunc:
         """
         return func.describe()
 
-    @staticmethod
-    def is_hf(func: "_core.rsxcs.XcFunc") -> bool:
-        """是否为 Hartree-Fock（只有精确交换，无 DFT 分量）
-
-        Args:
-            func: 泛函对象
-
-        Returns:
-            bool: 是 HF 时返回 True
-        """
-        return func.is_hf()
-
 
 def _resolve(func: object) -> "_core.rsxcs.XcFunc":
     """把泛函名称或泛函对象统一成底层 `XcFunc` 对象"""
@@ -121,121 +219,71 @@ def _resolve(func: object) -> "_core.rsxcs.XcFunc":
     return func  # type: ignore[return-value]
 
 
-class ExternalFunc:
-    """外部注册的泛函描述
+class FuncInfo:
+    """泛函说明（用于 `qmcal dft list-funcs` 等提示）
 
     Args:
-        core: 底层 `_core.rsxcs.ExternalFunc` 对象
+        core: 底层 `_core.rsxcs.FuncInfo` 对象
     """
 
-    def __init__(self, core: "_core.rsxcs.ExternalFunc") -> None:  # type: ignore
+    def __init__(self, core: "_core.rsxcs.FuncInfo") -> None:  # type: ignore
         self.core = core
 
     @property
     def name(self) -> str:
-        """泛函名称"""
+        """规范名称"""
         return self.core.name
 
     @property
     def family(self) -> str:
-        """泛函所属族"""
+        """家族标签"""
         return self.core.family
 
     @property
-    def kind(self) -> str:
-        """泛函类型"""
-        return self.core.kind
+    def hybrid(self) -> bool:
+        """是否为杂化泛函"""
+        return self.core.hybrid
 
     @property
-    def description(self) -> str:
-        """泛函说明"""
-        return self.core.description
-
-    def __repr__(self) -> str:
-        return self.core.__repr__()
-
-
-class RksEval:
-    """RKS（闭壳层）泛函求值结果
-
-    保存各格点上的能量密度及其对密度、梯度平方的导数。
-
-    Args:
-        core: 底层 `_core` 的 RksEval 对象
-    """
-
-    def __init__(self, core: "_core.rsxcs.RksEval") -> None:
-        self.core = core
+    def needs_tau(self) -> bool:
+        """是否为 meta-GGA（需要动能密度 τ）"""
+        return self.core.needs_tau
 
     @property
-    def exc(self) -> list[float]:
-        """能量密度"""
-        return self.core.exc
+    def exact_x(self) -> float:
+        """全局/长程精确交换系数 cam_alpha"""
+        return self.core.exact_x
 
     @property
-    def vrho(self) -> list[float]:
-        """能量密度对密度 rho 的导数"""
-        return self.core.vrho
+    def cam_alpha(self) -> float:
+        """长程精确交换比例"""
+        return self.core.cam_alpha
 
     @property
-    def vsigma(self) -> list[float]:
-        """能量密度对梯度平方 sigma 的导数"""
-        return self.core.vsigma
-
-    def __repr__(self) -> str:
-        return self.core.__repr__()
-
-
-class UksEval:
-    """UKS（开壳层）泛函求值结果
-
-    保存各格点上的能量密度及其对 α/β 密度、梯度平方的导数。
-
-    Args:
-        core: 底层 `_core` 的 UksEval 对象
-    """
-
-    def __init__(self, core: "_core.rsxcs.UksEval") -> None:
-        self.core = core
+    def cam_beta(self) -> float:
+        """短程精确交换附加比例"""
+        return self.core.cam_beta
 
     @property
-    def exc(self) -> list[float]:
-        """能量密度"""
-        return self.core.exc
+    def cam_omega(self) -> float:
+        """range-separation 参数"""
+        return self.core.cam_omega
 
     @property
-    def vrho_a(self) -> list[float]:
-        """能量密度对 α 密度 rho_a 的导数"""
-        return self.core.vrho_a
-
-    @property
-    def vrho_b(self) -> list[float]:
-        """能量密度对 β 密度 rho_b 的导数"""
-        return self.core.vrho_b
-
-    @property
-    def vsigma_aa(self) -> list[float]:
-        """能量密度对 sigma_aa 的导数"""
-        return self.core.vsigma_aa
-
-    @property
-    def vsigma_bb(self) -> list[float]:
-        """能量密度对 sigma_bb 的导数"""
-        return self.core.vsigma_bb
-
-    @property
-    def vsigma_ab(self) -> list[float]:
-        """能量密度对 sigma_ab 的导数"""
-        return self.core.vsigma_ab
+    def range_separated(self) -> bool:
+        """是否为 range-separated 杂化"""
+        return self.core.range_separated
 
     def __repr__(self) -> str:
         return self.core.__repr__()
 
 
 class RsXcs:
-    """交换关联泛函求值器
+    """泛函计算器
 
-    按泛函定义把各成分的贡献加权求和，得到能量密度与相应的势。
+    由 `RsXcs.with_func` 指定具体泛函；`RsXcs()` 默认使用 B3LYP。
+    泛函由外部 `rsxcs` 全部求值；精确交换算符的权重通过
+    `XcFunc.exchange_weights` 提供给 KS 模块。
 
     Args:
         func: 泛函对象，如 `XcFunc.B3LYP`；为 None 时使用默认泛函
@@ -249,7 +297,7 @@ class RsXcs:
 
     @classmethod
     def with_func(cls, func: "_core.rsxcs.XcFunc") -> "RsXcs":
-        """按指定泛函创建求值器
+        """按指定泛函创建计算器
 
         Args:
             func: 泛函对象，如 `XcFunc.B3LYP`
@@ -268,7 +316,7 @@ class RsXcs:
         return self.core.func()
 
     def exact_x(self) -> float:
-        """当前泛函的精确交换比例
+        """当前泛函的精确交换系数
 
         Returns:
             float: 0 到 1 之间的比例系数
@@ -276,19 +324,25 @@ class RsXcs:
         return self.core.exact_x()
 
     def run(
-        self, rho: list[float], sigma: list[float]
-    ) -> tuple[list[float], list[float], list[float]]:
-        """在闭壳层（RKS）下求值
+        self,
+        rho: list[float],
+        sigma: list[float],
+        tau: list[float] | None = None,
+    ) -> tuple[list[float], list[float], list[float], list[float]]:
+        """计算交换相关泛函的能量及其一阶导数
 
         Args:
             rho: 各格点的电子密度
             sigma: 各格点的密度梯度平方
+            tau: 动能密度 `τ = ½ Σ_i |∇ψ_i|²`（闭壳层与总密度同口径）；仅
+                meta-GGA 使用，其余泛函可传空列表
 
         Returns:
-            tuple[list[float], list[float], list[float]]: (exc, vrho, vsigma)，
-            均为与输入等长的列表
+            tuple[list[float], list[float], list[float], list[float]]:
+            `(zk, vrho, vsigma, vtau)`，均为与输入等长的列表；
+            `vtau` 在非 meta-GGA 时为空列表
         """
-        return self.core.run(rho, sigma)
+        return self.core.run(rho, sigma, [] if tau is None else tau)
 
     def run_spin(
         self,
@@ -297,6 +351,8 @@ class RsXcs:
         saa: list[float],
         sbb: list[float],
         sab: list[float],
+        tau_a: list[float] | None = None,
+        tau_b: list[float] | None = None,
     ) -> tuple[
         list[float],
         list[float],
@@ -304,8 +360,10 @@ class RsXcs:
         list[float],
         list[float],
         list[float],
+        list[float],
+        list[float],
     ]:
-        """在开壳层（UKS）下求值
+        """计算自旋极化交换相关泛函的能量及其一阶导数
 
         Args:
             rho_a: 各格点的 α 电子密度
@@ -313,59 +371,30 @@ class RsXcs:
             saa: 各格点的 sigma_aa
             sbb: 各格点的 sigma_bb
             sab: 各格点的 sigma_ab
+            tau_a: α 动能密度 `τ_α`（仅 meta-GGA 使用，其余泛函可传空列表）
+            tau_b: β 动能密度 `τ_β`（仅 meta-GGA 使用，其余泛函可传空列表）
 
         Returns:
-            tuple: (exc, vrho_a, vrho_b, vsigma_aa, vsigma_bb, vsigma_ab)，
-            均为与输入等长的列表
+            tuple: `(zk, vrho_a, vrho_b, vsigma_aa, vsigma_bb, vsigma_ab,
+            vtau_a, vtau_b)`，均为与输入等长的列表；`vtau_a` / `vtau_b` 在
+            非 meta-GGA 时为空列表
         """
-        return self.core.run_spin(rho_a, rho_b, saa, sbb, sab)
+        return self.core.run_spin(
+            rho_a,
+            rho_b,
+            saa,
+            sbb,
+            sab,
+            [] if tau_a is None else tau_a,
+            [] if tau_b is None else tau_b,
+        )
 
     def __repr__(self) -> str:
         return self.core.__repr__()
 
 
-def eval_rks(
-    comp: "_core.rsxcs.XcComponent", rho: list[float], sigma: list[float]
-) -> RksEval:
-    """在闭壳层（RKS）下计算单个泛函成分的贡献
-
-    Args:
-        comp: 泛函成分，如 `XcComponent.LdaX`
-        rho: 各格点的电子密度
-        sigma: 各格点的密度梯度平方
-
-    Returns:
-        RksEval: 求值结果，含 exc、vrho、vsigma
-    """
-    return RksEval(_core.rsxcs.eval_rks(comp, rho, sigma))  # type: ignore
-
-
-def eval_uks(
-    comp: "_core.rsxcs.XcComponent",
-    rho_a: list[float],
-    rho_b: list[float],
-    saa: list[float],
-    sbb: list[float],
-    sab: list[float],
-) -> UksEval:
-    """在开壳层（UKS）下计算单个泛函成分的贡献
-
-    Args:
-        comp: 泛函成分，如 `XcComponent.B88`
-        rho_a: 各格点的 α 电子密度
-        rho_b: 各格点的 β 电子密度
-        saa: 各格点的 sigma_aa
-        sbb: 各格点的 sigma_bb
-        sab: 各格点的 sigma_ab
-
-    Returns:
-        UksEval: 求值结果，含 exc、vrho_a、vrho_b、vsigma_aa、vsigma_bb、vsigma_ab
-    """
-    return UksEval(_core.rsxcs.eval_uks(comp, rho_a, rho_b, saa, sbb, sab))  # type: ignore
-
-
 def supported() -> list["_core.rsxcs.XcFunc"]:
-    """返回所有内置泛函
+    """支持的 DFT 泛函列表（不含 HF）
 
     Returns:
         list[_core.rsxcs.XcFunc]: 泛函对象列表
@@ -374,7 +403,7 @@ def supported() -> list["_core.rsxcs.XcFunc"]:
 
 
 def supported_names() -> list[str]:
-    """返回所有内置泛函的名称
+    """支持的 DFT 泛函名称列表（顺序与 `supported` 一致）
 
     Returns:
         list[str]: 泛函名称列表，可直接传给 `XcFunc.from_name`
@@ -382,10 +411,10 @@ def supported_names() -> list[str]:
     return _core.rsxcs.supported_names()  # type: ignore
 
 
-def external_funcs() -> list[ExternalFunc]:
-    """返回所有外部注册的泛函描述
+def func_infos() -> list[FuncInfo]:
+    """所有支持泛函的元数据清单（顺序与 `supported` 一致）
 
     Returns:
-        list[ExternalFunc]: 外部泛函描述列表
+        list[FuncInfo]: 泛函元数据列表
     """
-    return [ExternalFunc(core) for core in _core.rsxcs.external_funcs()]  # type: ignore
+    return [FuncInfo(core) for core in _core.rsxcs.func_infos()]  # type: ignore

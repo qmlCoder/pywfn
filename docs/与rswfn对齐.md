@@ -4,16 +4,16 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 上游依赖 | `rswfn-api = "=0.3.0"`（`Cargo.toml`） |
-| pywfn 版本 | `1.0.24`（`pyproject.toml`） |
+| 上游依赖 | `rswfn-api = "=0.4.0"`（`Cargo.toml`） |
+| pywfn 版本 | `1.0.25`（`pyproject.toml`） |
 | 扩展模块 | `pywfn._core`（`module-name = "pywfn._core"`，`maturin` + `pyo3/abi3-py310`） |
 | 文档基准 | rswfn rustdoc 快照（`target/apialign/rswfn_api.json`） |
-| 本文快照时间 | 2026-12-25 |
+| 本文快照时间 | 2026-12-26 |
 
 ## 0. 三层结构与两条约定
 
 ```
-rswfn-api (Rust crate, 0.3.0)
+rswfn-api (Rust crate, 0.4.0)
   └── src_rs/*.rs            pyo3 绑定层：只做类型转换与转发
         └── _core.pyd        pywfn._core：maturin 构建出的扩展模块
               └── src_py/pywfn/*.py   最终使用的 Python 包：类型标注 + 中文文档字符串
@@ -47,7 +47,7 @@ rswfn-api (Rust crate, 0.3.0)
 | `reader` | `pywfn.reader` | `_core.reader` | 13 个具体 Reader + `FileType` 等；`trait Reader` 不导出（2.1） |
 | `rsbse` | `pywfn.rsbse` | `_core.rsbse` | 基组目录/文件解析；`BASIS_EXT`、`BasisEntry`、`basis_entries` 等 |
 | `rsint` | `pywfn.rsint` | `_core.rsint` | `RsInt` / `Engine` / `EspCalculator` / `Mat2e` + `get_2eid` / `jk_mat` |
-| `rsxcs` | `pywfn.rsxcs` | `_core.rsxcs` | `XcComponent` / `XcFunc` / `RsXcs` / `RksEval` / `UksEval` + 4 个函数 |
+| `rsxcs` | `pywfn.rsxcs` | `_core.rsxcs` | `XcFunc` / `FuncInfo` / `RsXcs` + 3 个函数（`supported` / `supported_names` / `func_infos`） |
 | `tools` | `pywfn.tools` | `_core.tools` → `log` | `_core` 只有 `log.Tool`；Python 侧的 `gjf.py` / `xmlPES.py` 是 pywfn 自有扩展，rswfn 文档中没有同名模块 |
 | `utils` | `pywfn.utils` | `_core.utils` | 11 个函数，其中 `rswfn_version` 是 pywfn 额外加的 |
 | `writer` | `pywfn.writer` | `_core.writer` | 7 个具体 Writer；`trait Writer` 不导出（2.1） |
@@ -395,3 +395,31 @@ ead_lines / shl_basis / shl_forms / parse_job 全部转出 |
 - `pytest tests -q` → 29 passed；
 - `diff_api.py` 仅报告预期项（trait、static 缓存句柄、reader/writer 平铺路径）；
 - `diff_methods.py` 仅报告预期项（见 6.3）。
+
+## 7. 1.0.25（rswfn-api 0.4.0）对齐变更
+
+### 7.1 依赖与删除
+
+- `Cargo.toml`：`rswfn-api = "=0.3.0"` → `rswfn-api = "=0.4.0"`（后者依赖 crates.io 的 `rsxcs 0.3`）。
+- `rsxcs` 删除上游 0.4.0 已移除的接口：`XcComponent` / `RksEval` / `UksEval` /
+  `ExternalFunc` / `eval_rks` / `eval_uks` / `external_funcs` / `XcFunc.External` /
+  `XcFunc.ALL` / `external_id`。
+
+### 7.2 新增 / 变更的接口
+
+| 模块 | 变更 |
+| --- | --- |
+| `rsxcs` | `XcFunc` 改为封闭枚举 `HF`/`B3LYP`/`PBE0`/`M06L`/`M062X`/`WB97XD`；新增 `exchange_weights`、`range_separation_omega`、`cam_alpha`/`cam_beta`/`cam_omega`、`is_range_separated`、`needs_tau`、`family`；`name()` 返回规范名（`B3LYP`、`M06-2X`、`wB97XD` 等），`from_name` 只接受 5 个常用泛函名及 `hf`/`rhf`/`uhf`；新增 `FuncInfo` 与 `func_infos()`；`RsXcs.run(rho, sigma, tau)` 返回四元组、`run_spin(..., tau_a, tau_b)` 返回八元组（多出 `vtau`） |
+| `qmcal.ks` | `RksRho` 新增 `tau`，`UksRho` 新增 `tau_a`/`tau_b`；`DFT.calc_xcmat` 增加 `vtaus`；`rks_rho_eao`/`uks_rho_eao` 增加 `with_tau`；`rks_xcmat_eao` 增加 `vtaus`，`uks_xcmat_eao` 增加 `vt_a`/`vt_b`；新增 `rks_ele_eng_kex` / `uks_ele_eng_kex` |
+| `rsint` | `Engine` 新增 `new_with_omega(mole, screen, max_mem, omega)`（range-separated erf 长程积分） |
+
+### 7.3 仍属预期的缺口（方法名对比会报出）
+
+沿用 6.3；0.4.0 无新增预期外缺口。
+
+### 7.4 本轮验证
+
+- `maturin develop` 构建成功；
+- `pytest tests -q` → 31 passed；
+- `diff_api.py` 仅报告预期项（trait、static 缓存句柄、reader/writer/rsint/base 的平铺路径）；
+- `diff_methods.py` 仅报告构造器 `new` 与既有的 `FchReader.parse_block` / `LogReader._read_coefs`。

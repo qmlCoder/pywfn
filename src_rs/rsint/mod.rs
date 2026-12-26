@@ -238,6 +238,8 @@ pub struct Engine {
     pub mole: Mole,
     pub screen: f64,
     pub max_mem: usize,
+    /// range-separation 参数（逆 Bohr）；为 0 时使用普通库伦积分
+    pub omega: f64,
     pub time_build: f64,
     pub nblock: usize,
     pub mem_bytes: usize,
@@ -246,7 +248,16 @@ pub struct Engine {
 impl Engine {
     /// 按当前参数重建底层积分引擎
     fn caler(&self) -> rswfn_api::rsint::Engine<'_> {
-        rswfn_api::rsint::Engine::new(&self.mole.core, self.screen, self.max_mem)
+        if self.omega != 0.0 {
+            rswfn_api::rsint::Engine::new_with_omega(
+                &self.mole.core,
+                self.screen,
+                self.max_mem,
+                self.omega,
+            )
+        } else {
+            rswfn_api::rsint::Engine::new(&self.mole.core, self.screen, self.max_mem)
+        }
     }
 }
 
@@ -277,6 +288,42 @@ impl Engine {
             mole,
             screen,
             max_mem,
+            omega: 0.0,
+            time_build,
+            nblock,
+            mem_bytes,
+        }
+    }
+
+    /// 创建使用 range-separated（erf）双电子积分的引擎
+    ///
+    /// `omega > 0` 时 libcint 计算 `erf(omega * r12) / r12` 的长程积分
+    /// （仅用于 range-separated 杂化泛函的精确交换）。`omega == 0` 与 `new` 相同。
+    ///
+    /// ## 参数
+    /// - `mole`: 分子对象
+    /// - `screen`: 积分预筛阈值
+    /// - `max_mem`: 允许使用的最大内存（字节）
+    /// - `omega`: range-separation 参数（逆 Bohr）
+    ///
+    /// ## 返回
+    /// 返回一个 Engine 对象
+    #[staticmethod]
+    pub fn new_with_omega(mole: Mole, screen: f64, max_mem: usize, omega: f64) -> Self {
+        let (time_build, nblock, mem_bytes) = {
+            let engine =
+                rswfn_api::rsint::Engine::new_with_omega(&mole.core, screen, max_mem, omega);
+            (
+                engine.time_build.as_secs_f64(),
+                engine.nblock,
+                engine.mem_bytes,
+            )
+        };
+        Self {
+            mole,
+            screen,
+            max_mem,
+            omega,
             time_build,
             nblock,
             mem_bytes,
@@ -436,11 +483,7 @@ impl Engine {
         d_tot: Bound<'_, PyArray2<f64>>,
         d_a: Bound<'_, PyArray2<f64>>,
         d_b: Bound<'_, PyArray2<f64>>,
-    ) -> (
-        Py<PyArray2<f64>>,
-        Py<PyArray2<f64>>,
-        Py<PyArray2<f64>>,
-    ) {
+    ) -> (Py<PyArray2<f64>>, Py<PyArray2<f64>>, Py<PyArray2<f64>>) {
         let d_tot = d_tot.readonly().as_array().to_owned();
         let d_a = d_a.readonly().as_array().to_owned();
         let d_b = d_b.readonly().as_array().to_owned();

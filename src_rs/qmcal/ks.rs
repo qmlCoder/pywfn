@@ -69,6 +69,12 @@ impl RksRho {
     pub fn sigma(&self) -> Vec<f64> {
         self.core.sigma.clone()
     }
+
+    /// 各格点动能密度 τ（仅 meta-GGA 计算，否则为空）
+    #[getter]
+    pub fn tau(&self) -> Vec<f64> {
+        self.core.tau.clone()
+    }
 }
 
 /// 自旋极化（UKS）密度计算结果
@@ -119,6 +125,18 @@ impl UksRho {
     #[getter]
     pub fn sigma_ab(&self) -> Vec<f64> {
         self.core.sigma_ab.clone()
+    }
+
+    /// α 动能密度 τ_α（仅 meta-GGA 计算，否则为空）
+    #[getter]
+    pub fn tau_a(&self) -> Vec<f64> {
+        self.core.tau_a.clone()
+    }
+
+    /// β 动能密度 τ_β（仅 meta-GGA 计算，否则为空）
+    #[getter]
+    pub fn tau_b(&self) -> Vec<f64> {
+        self.core.tau_b.clone()
     }
 }
 
@@ -259,14 +277,7 @@ pub struct GridBlock {
 impl GridBlock {
     /// 创建一个格点分块
     #[new]
-    pub fn new(
-        p0: usize,
-        p1: usize,
-        atm: usize,
-        rmin: f64,
-        rmax: f64,
-        eaos: Vec<usize>,
-    ) -> Self {
+    pub fn new(p0: usize, p1: usize, atm: usize, rmin: f64, rmax: f64, eaos: Vec<usize>) -> Self {
         Self {
             core: rswfn_api::qmcal::ks::GridBlock {
                 p0,
@@ -444,10 +455,11 @@ impl DFT {
         py: Python,
         vrhos: Vec<f64>,
         vsigmas: Vec<f64>,
+        vtaus: Vec<f64>,
         rho1s: Vec<[f64; 3]>,
     ) -> Py<PyArray2<f64>> {
         self.core
-            .calc_xcmat(&vrhos, &vsigmas, &rho1s)
+            .calc_xcmat(&vrhos, &vsigmas, &vtaus, &rho1s)
             .into_pyarray(py)
             .unbind()
     }
@@ -697,6 +709,24 @@ pub fn rks_ele_eng(
     rswfn_api::qmcal::ks::rks_ele_eng(&dmat, &hmat, &jmat, &kmat, exact_x, xc_eng)
 }
 
+/// 使用已加权精确交换矩阵 `K_ex` 的闭壳层 KS 电子能量
+///
+/// 返回 `E = Tr(DH) + ½Tr(DJ) − ¼Tr(DK_ex) + E_xc`。
+#[pyfunction]
+pub fn rks_ele_eng_kex(
+    dmat: Bound<'_, PyArray2<f64>>,
+    hmat: Bound<'_, PyArray2<f64>>,
+    jmat: Bound<'_, PyArray2<f64>>,
+    kex: Bound<'_, PyArray2<f64>>,
+    xc_eng: f64,
+) -> f64 {
+    let dmat = dmat.readonly().as_array().to_owned();
+    let hmat = hmat.readonly().as_array().to_owned();
+    let jmat = jmat.readonly().as_array().to_owned();
+    let kex = kex.readonly().as_array().to_owned();
+    rswfn_api::qmcal::ks::rks_ele_eng_kex(&dmat, &hmat, &jmat, &kex, xc_eng)
+}
+
 /// 计算自旋极化 Kohn-Sham 电子能量
 #[pyfunction]
 pub fn uks_ele_eng(
@@ -722,6 +752,32 @@ pub fn uks_ele_eng(
     )
 }
 
+/// 使用已加权精确交换矩阵 `K_ex,α/β` 的开壳层 KS 电子能量
+///
+/// 返回 `E = Tr(DH) + ½Tr(DJ) − ½[Tr(D_α K_ex,α) + Tr(D_β K_ex,β)] + E_xc`。
+#[pyfunction]
+pub fn uks_ele_eng_kex(
+    dmat: Bound<'_, PyArray2<f64>>,
+    hmat: Bound<'_, PyArray2<f64>>,
+    jmat: Bound<'_, PyArray2<f64>>,
+    dmat_a: Bound<'_, PyArray2<f64>>,
+    dmat_b: Bound<'_, PyArray2<f64>>,
+    kex_a: Bound<'_, PyArray2<f64>>,
+    kex_b: Bound<'_, PyArray2<f64>>,
+    xc_eng: f64,
+) -> f64 {
+    let dmat = dmat.readonly().as_array().to_owned();
+    let hmat = hmat.readonly().as_array().to_owned();
+    let jmat = jmat.readonly().as_array().to_owned();
+    let dmat_a = dmat_a.readonly().as_array().to_owned();
+    let dmat_b = dmat_b.readonly().as_array().to_owned();
+    let kex_a = kex_a.readonly().as_array().to_owned();
+    let kex_b = kex_b.readonly().as_array().to_owned();
+    rswfn_api::qmcal::ks::uks_ele_eng_kex(
+        &dmat, &hmat, &jmat, &dmat_a, &dmat_b, &kex_a, &kex_b, xc_eng,
+    )
+}
+
 /// 由展平的原子轨道取值、梯度与密度矩阵计算闭壳层格点密度
 #[pyfunction]
 pub fn rks_rho_eao(
@@ -731,13 +787,14 @@ pub fn rks_rho_eao(
     nato: usize,
     dmat: Bound<'_, PyArray2<f64>>,
     blocks: Vec<PyRef<'_, GridBlock>>,
+    with_tau: bool,
 ) -> RksRho {
     let dmat = dmat.readonly().as_array().to_owned();
     let blocks: Vec<rswfn_api::qmcal::ks::GridBlock> =
         blocks.iter().map(|b| b.core.clone()).collect();
     RksRho {
         core: rswfn_api::qmcal::ks::rks_rho_eao(
-            &chi0, &chi1, ngrid, nato, &dmat, &blocks,
+            &chi0, &chi1, ngrid, nato, &dmat, &blocks, with_tau,
         ),
     }
 }
@@ -758,13 +815,14 @@ pub fn rks_xcmat_eao(
     weits: Vec<f64>,
     vrhos: Vec<f64>,
     vsigmas: Vec<f64>,
+    vtaus: Vec<f64>,
     rho1s: Vec<[f64; 3]>,
     blocks: Vec<PyRef<'_, GridBlock>>,
 ) -> Py<PyArray2<f64>> {
     let blocks: Vec<rswfn_api::qmcal::ks::GridBlock> =
         blocks.iter().map(|b| b.core.clone()).collect();
     rswfn_api::qmcal::ks::rks_xcmat_eao(
-        &chi0, &chi1, ngrid, &weits, &vrhos, &vsigmas, &rho1s, &blocks,
+        &chi0, &chi1, ngrid, &weits, &vrhos, &vsigmas, &vtaus, &rho1s, &blocks,
     )
     .into_pyarray(py)
     .unbind()
@@ -780,6 +838,7 @@ pub fn uks_rho_eao(
     dmat_a: Bound<'_, PyArray2<f64>>,
     dmat_b: Bound<'_, PyArray2<f64>>,
     blocks: Vec<PyRef<'_, GridBlock>>,
+    with_tau: bool,
 ) -> UksRho {
     let dmat_a = dmat_a.readonly().as_array().to_owned();
     let dmat_b = dmat_b.readonly().as_array().to_owned();
@@ -787,7 +846,7 @@ pub fn uks_rho_eao(
         blocks.iter().map(|b| b.core.clone()).collect();
     UksRho {
         core: rswfn_api::qmcal::ks::uks_rho_eao(
-            &chi0, &chi1, ngrid, nato, &dmat_a, &dmat_b, &blocks,
+            &chi0, &chi1, ngrid, nato, &dmat_a, &dmat_b, &blocks, with_tau,
         ),
     }
 }
@@ -813,11 +872,14 @@ pub fn uks_xcmat_eao(
     vs_aa: Vec<f64>,
     vs_bb: Vec<f64>,
     vs_ab: Vec<f64>,
+    vt_a: Vec<f64>,
+    vt_b: Vec<f64>,
 ) -> (Py<PyArray2<f64>>, Py<PyArray2<f64>>) {
     let blocks: Vec<rswfn_api::qmcal::ks::GridBlock> =
         blocks.iter().map(|b| b.core.clone()).collect();
     let (mat_a, mat_b) = rswfn_api::qmcal::ks::uks_xcmat_eao(
         &chi0, &chi1, ngrid, &weits, &blocks, &rho.core, &vr_a, &vr_b, &vs_aa, &vs_bb, &vs_ab,
+        &vt_a, &vt_b,
     );
     (
         mat_a.into_pyarray(py).unbind(),
@@ -840,7 +902,9 @@ pub fn register_module(parent_module: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ato_wfn_car, &m)?)?;
     m.add_function(wrap_pyfunction!(ato_wfn_raw, &m)?)?;
     m.add_function(wrap_pyfunction!(rks_ele_eng, &m)?)?;
+    m.add_function(wrap_pyfunction!(rks_ele_eng_kex, &m)?)?;
     m.add_function(wrap_pyfunction!(uks_ele_eng, &m)?)?;
+    m.add_function(wrap_pyfunction!(uks_ele_eng_kex, &m)?)?;
     m.add_function(wrap_pyfunction!(rks_rho_eao, &m)?)?;
     m.add_function(wrap_pyfunction!(rks_xc_eng, &m)?)?;
     m.add_function(wrap_pyfunction!(rks_xcmat_eao, &m)?)?;

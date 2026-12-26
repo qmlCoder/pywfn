@@ -19,7 +19,7 @@ root = Path(__file__).parent.parent
 def test_version():
     assert isinstance(pywfn.rswfn_version(), str)
     assert pywfn.rswfn_version() == _core.utils.rswfn_version()
-    assert pywfn.rswfn_version() == "0.3.0"
+    assert pywfn.rswfn_version() == "0.4.0"
 
 
 def test_utils():
@@ -227,7 +227,8 @@ def test_rsxcs():
     from pywfn import rsxcs
 
     names = rsxcs.supported_names()
-    assert "lda_x" in names
+    assert "B3LYP" in names
+    assert "HF" not in names
     func = _core.rsxcs.XcFunc.from_name("b3lyp")
     assert func is not None
     assert len(rsxcs.supported()) > 0
@@ -235,7 +236,63 @@ def test_rsxcs():
     assert hf is not None and hf.is_hf()
     assert rsxcs.XcFunc.is_hf(hf) is True
     assert isinstance(rsxcs.XcFunc.describe(func), str)
-    assert len(rsxcs.external_funcs()) > 0
+    assert rsxcs.XcFunc.name(func) == "B3LYP"
+    assert np.allclose(rsxcs.XcFunc.exchange_weights(func), (0.2, 0.0))
+    assert _core.rsxcs.XcFunc.from_name("lda_x") is None
+
+    infos = rsxcs.func_infos()
+    assert len(infos) == len(rsxcs.supported())
+    assert infos[0].name == names[0]
+
+    wb = _core.rsxcs.XcFunc.from_name("wb97xd")
+    assert wb is not None and wb.is_range_separated()
+    assert wb.range_separation_omega() is not None
+    assert _core.rsxcs.XcFunc.from_name("m06l") is not None
+
+
+def test_rsxcs_040():
+    from pywfn import rsxcs
+
+    b3 = rsxcs.XcFunc.from_name("b3lyp")
+    assert b3 is not None and b3.is_hybrid()
+    assert rsxcs.XcFunc.needs_tau(b3) is False
+    m06 = rsxcs.XcFunc.from_name("m06l")
+    assert m06 is not None and rsxcs.XcFunc.needs_tau(m06) is True
+    wb = rsxcs.XcFunc.from_name("wb97xd")
+    assert wb is not None and rsxcs.XcFunc.is_range_separated(wb) is True
+    assert rsxcs.XcFunc.range_separation_omega(wb) is not None
+
+    infos = {info.name: info for info in rsxcs.func_infos()}
+    assert infos["M06-L"].needs_tau is True
+    assert infos["wB97XD"].range_separated is True
+
+    ev = rsxcs.RsXcs(rsxcs.XcFunc.B3LYP)
+    out = ev.run([0.1, 0.2], [0.01, 0.02])
+    assert len(out) == 4 and len(out[3]) == 0
+    out_m = rsxcs.RsXcs(rsxcs.XcFunc.M06L).run([0.1], [0.01], [0.5])
+    assert len(out_m) == 4 and len(out_m[3]) == 1
+    spin = ev.run_spin([0.05], [0.05], [0.001], [0.001], [0.001])
+    assert len(spin) == 8 and len(spin[6]) == 0 and len(spin[7]) == 0
+
+
+def test_engine_and_ks_040():
+    from pywfn.qmcal import ks
+    from pywfn.rsint import Engine
+
+    mole = Mole.from_file(f"{root}/moles/C2H4.out")
+    eng = Engine.new_with_omega(mole, 1e-11, 64 * 1024 * 1024, 0.2)
+    assert eng.nato() > 0
+
+    dmat = np.eye(2)
+    hmat = np.diag([1.0, 2.0])
+    jmat = np.zeros((2, 2))
+    kex = np.diag([0.1, 0.2])
+    e = ks.rks_ele_eng_kex(dmat, hmat, jmat, kex, 0.5)
+    assert np.isclose(e, 3.0 - 0.25 * 0.3 + 0.5)
+    ek = ks.uks_ele_eng_kex(
+        dmat, hmat, jmat, dmat, np.zeros((2, 2)), kex, np.zeros((2, 2)), 0.5
+    )
+    assert np.isclose(ek, 3.0 - 0.5 * 0.3 + 0.5)
 
 
 def test_march():
@@ -341,7 +398,7 @@ def test_ks_030():
     nblock, avg, mx = dft.eao_stats()
     assert nblock == len(dft.blocks)
     assert avg <= mx
-    assert dft.func.name() == "b3lyp"
+    assert dft.func.name() == "B3LYP"
     assert dft.spin == ks.Spin.Rks
 
     rho = dft.calc_rho(mole.get_dmat("raw"))
@@ -386,16 +443,16 @@ def test_energy_and_io_030():
     cal = bond_energy.Calculator(mole)
     assert cal.func is None
     cal2 = bond_energy.Calculator.with_func(mole, "b3lyp")
-    assert cal2.func.name() == "b3lyp"
+    assert cal2.func.name() == "B3LYP"
     assert bond_energy.InteractionEnergy is not None
     assert bond_energy.InteractionDecomposition is not None
 
     ecal = mole_energy.Calculator(mole)
     assert ecal.func is None
     ecal2 = mole_energy.Calculator.with_func(mole, "b3lyp")
-    assert ecal2.func.name() == "b3lyp"
+    assert ecal2.func.name() == "B3LYP"
     ecal2.set_func("pbe0")
-    assert ecal2.func.name() == "pbe0"
+    assert ecal2.func.name() == "PBE0"
 
     writer = FchWriter.from_mole(mole)
     assert writer.route is None
@@ -416,6 +473,8 @@ if __name__ == "__main__":
     test_props_extras()
     test_reader_extras()
     test_rsxcs()
+    test_rsxcs_040()
+    test_engine_and_ks_040()
     test_march()
     test_base_030()
     test_guess_030()

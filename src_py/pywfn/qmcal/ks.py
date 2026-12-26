@@ -127,6 +127,11 @@ class RksRho:
         """各格点 |∇ρ|²"""
         return self.core.sigma
 
+    @property
+    def tau(self) -> list[float]:
+        """各格点动能密度 τ（仅 meta-GGA 计算，否则为空）"""
+        return self.core.tau
+
 
 class UksRho:
     """自旋极化（UKS）格点密度结果
@@ -172,6 +177,16 @@ class UksRho:
     def sigma_ab(self) -> list[float]:
         """α/β 密度梯度交叉内积 `∇ρ_α · ∇ρ_β`"""
         return self.core.sigma_ab
+
+    @property
+    def tau_a(self) -> list[float]:
+        """α 动能密度 τ_α（仅 meta-GGA 计算，否则为空）"""
+        return self.core.tau_a
+
+    @property
+    def tau_b(self) -> list[float]:
+        """β 动能密度 τ_β（仅 meta-GGA 计算，否则为空）"""
+        return self.core.tau_b
 
 
 @dataclass
@@ -353,6 +368,7 @@ class DFT:
         self,
         vrhos: list[float] | NDArray[np.float64],
         vsigmas: list[float] | NDArray[np.float64],
+        vtaus: list[float] | NDArray[np.float64],
         rho1s: list[list[float]] | NDArray[np.float64],
     ) -> NDArray[np.float64]:
         """由格点上的交换相关势构造交换相关矩阵
@@ -360,6 +376,7 @@ class DFT:
         Args:
             vrhos: 各格点 `v_ρ`
             vsigmas: 各格点 `v_σ`
+            vtaus: 各格点 `v_τ`（仅 meta-GGA 使用，其余泛函可传空列表）
             rho1s: 各格点密度梯度，形状为 (ngrid, 3)
 
         Returns:
@@ -369,6 +386,7 @@ class DFT:
         return self.core.calc_xcmat(
             np.asarray(vrhos, dtype=np.float64).tolist(),
             np.asarray(vsigmas, dtype=np.float64).tolist(),
+            np.asarray(vtaus, dtype=np.float64).tolist(),
             rho1s_list,
         )
 
@@ -656,6 +674,32 @@ def rks_ele_eng(
     )
 
 
+def rks_ele_eng_kex(
+    dmat: NDArray[np.float64],
+    hmat: NDArray[np.float64],
+    jmat: NDArray[np.float64],
+    kex: NDArray[np.float64],
+    xc_eng: float,
+) -> float:
+    """使用已加权精确交换矩阵 `K_ex` 的闭壳层 KS 电子能量
+
+    返回 `E = Tr(DH) + ½Tr(DJ) − ¼Tr(DK_ex) + E_xc`。
+
+    Args:
+        dmat: 密度矩阵，形状为 (nato, nato)
+        hmat: 核心哈密顿矩阵，形状为 (nato, nato)
+        jmat: 库仑矩阵，形状为 (nato, nato)
+        kex: 已加权的精确交换矩阵，形状为 (nato, nato)
+        xc_eng: 交换相关能（Hartree）
+
+    Returns:
+        float: 电子能量（Hartree）
+    """
+    return _core.qmcal.ks.rks_ele_eng_kex(  # type: ignore
+        dmat, hmat, jmat, kex, xc_eng
+    )
+
+
 def uks_ele_eng(
     dmat: NDArray[np.float64],
     hmat: NDArray[np.float64],
@@ -688,6 +732,38 @@ def uks_ele_eng(
     )
 
 
+def uks_ele_eng_kex(
+    dmat: NDArray[np.float64],
+    hmat: NDArray[np.float64],
+    jmat: NDArray[np.float64],
+    dmat_a: NDArray[np.float64],
+    dmat_b: NDArray[np.float64],
+    kex_a: NDArray[np.float64],
+    kex_b: NDArray[np.float64],
+    xc_eng: float,
+) -> float:
+    """使用已加权精确交换矩阵 `K_ex,α/β` 的开壳层 KS 电子能量
+
+    返回 `E = Tr(DH) + ½Tr(DJ) − ½[Tr(D_α K_ex,α) + Tr(D_β K_ex,β)] + E_xc`。
+
+    Args:
+        dmat: 总密度矩阵，形状为 (nato, nato)
+        hmat: 核心哈密顿矩阵，形状为 (nato, nato)
+        jmat: 库仑矩阵，形状为 (nato, nato)
+        dmat_a: α 密度矩阵，形状为 (nato, nato)
+        dmat_b: β 密度矩阵，形状为 (nato, nato)
+        kex_a: α 已加权精确交换矩阵，形状为 (nato, nato)
+        kex_b: β 已加权精确交换矩阵，形状为 (nato, nato)
+        xc_eng: 交换相关能（Hartree）
+
+    Returns:
+        float: 电子能量（Hartree）
+    """
+    return _core.qmcal.ks.uks_ele_eng_kex(  # type: ignore
+        dmat, hmat, jmat, dmat_a, dmat_b, kex_a, kex_b, xc_eng
+    )
+
+
 def rks_rho_eao(
     chi0: list[float] | NDArray[np.float64],
     chi1: list[float] | NDArray[np.float64],
@@ -695,6 +771,7 @@ def rks_rho_eao(
     nato: int,
     dmat: NDArray[np.float64],
     blocks: list[GridBlock],
+    with_tau: bool,
 ) -> RksRho:
     """由展平的原子轨道取值、梯度与密度矩阵计算闭壳层格点密度
 
@@ -705,6 +782,7 @@ def rks_rho_eao(
         nato: 原子轨道数量
         dmat: 密度矩阵
         blocks: 格点分块列表
+        with_tau: 是否同时计算动能密度 τ（meta-GGA 需要）
 
     Returns:
         RksRho: 格点密度结果
@@ -716,6 +794,7 @@ def rks_rho_eao(
         nato,
         dmat,
         [block.core for block in blocks],
+        with_tau,
     )
     return RksRho(core)
 
@@ -749,6 +828,7 @@ def rks_xcmat_eao(
     weits: list[float] | NDArray[np.float64],
     vrhos: list[float] | NDArray[np.float64],
     vsigmas: list[float] | NDArray[np.float64],
+    vtaus: list[float] | NDArray[np.float64],
     rho1s: list[list[float]] | NDArray[np.float64],
     blocks: list[GridBlock],
 ) -> NDArray[np.float64]:
@@ -761,6 +841,7 @@ def rks_xcmat_eao(
         weits: 格点权重
         vrhos: 各格点 `v_ρ`
         vsigmas: 各格点 `v_σ`
+        vtaus: 各格点 `v_τ`（仅 meta-GGA 使用，其余泛函可传空列表）
         rho1s: 各格点密度梯度，形状为 (ngrid, 3)
         blocks: 格点分块列表
 
@@ -774,6 +855,7 @@ def rks_xcmat_eao(
         np.asarray(weits, dtype=np.float64).tolist(),
         np.asarray(vrhos, dtype=np.float64).tolist(),
         np.asarray(vsigmas, dtype=np.float64).tolist(),
+        np.asarray(vtaus, dtype=np.float64).tolist(),
         np.asarray(rho1s, dtype=np.float64).reshape(-1, 3).tolist(),
         [block.core for block in blocks],
     )
@@ -787,6 +869,7 @@ def uks_rho_eao(
     dmat_a: NDArray[np.float64],
     dmat_b: NDArray[np.float64],
     blocks: list[GridBlock],
+    with_tau: bool,
 ) -> UksRho:
     """由展平的原子轨道取值、梯度与密度矩阵计算自旋极化格点密度
 
@@ -798,6 +881,7 @@ def uks_rho_eao(
         dmat_a: α 密度矩阵
         dmat_b: β 密度矩阵
         blocks: 格点分块列表
+        with_tau: 是否同时计算 α/β 动能密度 τ_α/τ_β（meta-GGA 需要）
 
     Returns:
         UksRho: 自旋极化格点密度结果
@@ -810,6 +894,7 @@ def uks_rho_eao(
         dmat_a,
         dmat_b,
         [block.core for block in blocks],
+        with_tau,
     )
     return UksRho(core)
 
@@ -848,6 +933,8 @@ def uks_xcmat_eao(
     vs_aa: list[float] | NDArray[np.float64],
     vs_bb: list[float] | NDArray[np.float64],
     vs_ab: list[float] | NDArray[np.float64],
+    vt_a: list[float] | NDArray[np.float64],
+    vt_b: list[float] | NDArray[np.float64],
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """由格点上的交换相关势构造自旋极化交换相关矩阵
 
@@ -863,6 +950,8 @@ def uks_xcmat_eao(
         vs_aa: `v_σaa`
         vs_bb: `v_σbb`
         vs_ab: `v_σab`
+        vt_a: α 格点势 `v_τa`（仅 meta-GGA 使用，其余泛函可传空列表）
+        vt_b: β 格点势 `v_τb`（仅 meta-GGA 使用，其余泛函可传空列表）
 
     Returns:
         tuple[NDArray[np.float64], NDArray[np.float64]]: (α 交换相关矩阵, β 交换相关矩阵)
@@ -879,4 +968,6 @@ def uks_xcmat_eao(
         np.asarray(vs_aa, dtype=np.float64).tolist(),
         np.asarray(vs_bb, dtype=np.float64).tolist(),
         np.asarray(vs_ab, dtype=np.float64).tolist(),
+        np.asarray(vt_a, dtype=np.float64).tolist(),
+        np.asarray(vt_b, dtype=np.float64).tolist(),
     )
