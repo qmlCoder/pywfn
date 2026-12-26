@@ -19,7 +19,7 @@ root = Path(__file__).parent.parent
 def test_version():
     assert isinstance(pywfn.rswfn_version(), str)
     assert pywfn.rswfn_version() == _core.utils.rswfn_version()
-    assert pywfn.rswfn_version() == "0.4.0"
+    assert pywfn.rswfn_version() == "0.5.0"
 
 
 def test_utils():
@@ -295,6 +295,19 @@ def test_engine_and_ks_040():
     assert np.isclose(ek, 3.0 - 0.5 * 0.3 + 0.5)
 
 
+def test_bond_interaction_open_shell_050():
+    from pywfn.props.bondprop import energy as bond_energy
+
+    mole = Mole.from_file(f"{root}/moles/C6H6_N.fch")
+    cal = bond_energy.Calculator.with_func(mole, "b3lyp")
+    res = cal.bond_interaction_energy(0, 1)
+    energy = res.total()
+    assert np.isfinite(energy)
+    decom = cal.bond_interaction_energy_decom(0, 1)
+    assert np.isclose(decom.energy.total(), energy, atol=1e-6)
+    assert abs(decom.closure_error()) < 1e-6
+
+
 def test_march():
     from pywfn.maths import march
 
@@ -475,6 +488,7 @@ if __name__ == "__main__":
     test_rsxcs()
     test_rsxcs_040()
     test_engine_and_ks_040()
+    test_bond_interaction_open_shell_050()
     test_march()
     test_base_030()
     test_guess_030()

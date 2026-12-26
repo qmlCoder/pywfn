@@ -1323,9 +1323,9 @@ dependencies = [
 
 [[package]]
 name = "rswfn-api"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa2dca8e13321ac78c4113dd524897e018a926ca481fe3bbb7869a2fd2255efe"
+checksum = "31a087b91df520d7c1472ecded77629aa5fac26e98792038edda5e9ca4f00b08"
 dependencies = [
  "cached",
  "cc",

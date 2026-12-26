@@ -4,8 +4,8 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 上游依赖 | `rswfn-api = "=0.4.0"`（`Cargo.toml`） |
-| pywfn 版本 | `1.0.25`（`pyproject.toml`） |
+| 上游依赖 | `rswfn-api = "=0.5.0"`（`Cargo.toml`） |
+| pywfn 版本 | `1.0.26`（`pyproject.toml`） |
 | 扩展模块 | `pywfn._core`（`module-name = "pywfn._core"`，`maturin` + `pyo3/abi3-py310`） |
 | 文档基准 | rswfn rustdoc 快照（`target/apialign/rswfn_api.json`） |
 | 本文快照时间 | 2026-12-26 |
@@ -13,7 +13,7 @@
 ## 0. 三层结构与两条约定
 
 ```
-rswfn-api (Rust crate, 0.4.0)
+rswfn-api (Rust crate, 0.5.0)
   └── src_rs/*.rs            pyo3 绑定层：只做类型转换与转发
         └── _core.pyd        pywfn._core：maturin 构建出的扩展模块
               └── src_py/pywfn/*.py   最终使用的 Python 包：类型标注 + 中文文档字符串
@@ -423,3 +423,26 @@ ead_lines / shl_basis / shl_forms / parse_job 全部转出 |
 - `pytest tests -q` → 31 passed；
 - `diff_api.py` 仅报告预期项（trait、static 缓存句柄、reader/writer/rsint/base 的平铺路径）；
 - `diff_methods.py` 仅报告构造器 `new` 与既有的 `FchReader.parse_block` / `LogReader._read_coefs`。
+
+## 8. 1.0.26（rswfn-api 0.5.0）对齐变更
+
+### 8.1 依赖
+
+- `Cargo.toml`：`rswfn-api = "=0.4.0"` → `rswfn-api = "=0.5.0"`。
+
+### 8.2 公开 API 变化
+
+- **无**：`rswfn-api 0.4.0 → 0.5.0` 的修改集中在实现与行为，未新增/删除/改签名公开条目；
+  `src_rs` 与 `src_py` 的绑定无需改动，仅将 `rswfn_version()` 测试断言更新为 `0.5.0`。
+- 底层行为增强（由 rswfn-api 提供）：
+  - `props.bondprop.energy.Calculator` 的 `bond_interaction_energy` / `bond_interaction_energy_decom`
+    支持开壳层：限制性闭壳层、UHF/UKS（α|β 等宽块，含破对称单重态）、共用空间轨道的高自旋整数占据
+    （0/1/2，未成对 α）；静电与布居用总密度，精确交换仅同自旋耦合（含 range-separated 杂化）。
+  - Gaussian 读取按系数表判定轨道占据（不靠多重度），支持 U 单重态 / RO 高自旋；
+    `parse_job` 识别 `RO` 前缀。
+
+### 8.3 本轮验证
+
+- `maturin develop` 构建成功；
+- `pytest tests -q` → 32 passed（新增开壳层键相互作用能冒烟测试）；
+- `diff_api.py` / `diff_methods.py` 与 0.4.0 时一致，仅既有预期项（沿用 6.3、7.3）。
