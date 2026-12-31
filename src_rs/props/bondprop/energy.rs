@@ -184,6 +184,54 @@ impl Calculator {
             .map(|core| InteractionDecomposition { core })
             .map_err(|e| PyRuntimeError::new_err(e))
     }
+
+    /// 两原子间的 Becke 键相互作用能
+    pub fn bond_interaction_energy_becke(&self, a: usize, b: usize) -> PyResult<InteractionEnergy> {
+        self.caler()
+            .bond_interaction_energy_becke(a, b)
+            .map(|core| InteractionEnergy { core })
+            .map_err(|e| PyRuntimeError::new_err(e))
+    }
+
+    /// 在给定未裁剪 Becke 网格 (nrad, nsph) 下的键相互作用能
+    pub fn bond_interaction_energy_becke_with_grid(
+        &self,
+        a: usize,
+        b: usize,
+        nrad: usize,
+        nsph: usize,
+    ) -> PyResult<InteractionEnergy> {
+        self.caler()
+            .bond_interaction_energy_becke_with_grid(a, b, nrad, nsph)
+            .map(|core| InteractionEnergy { core })
+            .map_err(|e| PyRuntimeError::new_err(e))
+    }
+
+    /// 两原子间的 Becke 键相互作用能按通道分解
+    pub fn bond_interaction_energy_becke_decom(
+        &self,
+        a: usize,
+        b: usize,
+    ) -> PyResult<InteractionDecomposition> {
+        self.caler()
+            .bond_interaction_energy_becke_decom(a, b)
+            .map(|core| InteractionDecomposition { core })
+            .map_err(|e| PyRuntimeError::new_err(e))
+    }
+
+    /// 在给定未裁剪 Becke 网格 (nrad, nsph) 下的通道分解
+    pub fn bond_interaction_energy_becke_decom_with_grid(
+        &self,
+        a: usize,
+        b: usize,
+        nrad: usize,
+        nsph: usize,
+    ) -> PyResult<InteractionDecomposition> {
+        self.caler()
+            .bond_interaction_energy_becke_decom_with_grid(a, b, nrad, nsph)
+            .map(|core| InteractionDecomposition { core })
+            .map_err(|e| PyRuntimeError::new_err(e))
+    }
 }
 
 /// 在父模块中注册 `energy` 子模块。

@@ -175,3 +175,67 @@ class Calculator:
         return InteractionDecomposition(
             self.core.bond_interaction_energy_decom(a, b)
         )
+
+    def bond_interaction_energy_becke(self, a: int, b: int) -> InteractionEnergy:
+        """两原子间的 Becke 加权占据空间投影键相互作用能（默认 110 × 1454 未裁剪网格）
+
+        Args:
+            a: 第一个原子索引
+            b: 第二个原子索引
+
+        Returns:
+            InteractionEnergy: 五项相互作用能
+        """
+        return InteractionEnergy(self.core.bond_interaction_energy_becke(a, b))
+
+    def bond_interaction_energy_becke_with_grid(
+        self, a: int, b: int, nrad: int, nsph: int
+    ) -> InteractionEnergy:
+        """在给定未裁剪 Becke 网格下计算两原子间的 Becke 键相互作用能
+
+        Args:
+            a: 第一个原子索引
+            b: 第二个原子索引
+            nrad: 径向点数
+            nsph: 球面点数
+
+        Returns:
+            InteractionEnergy: 五项相互作用能
+        """
+        return InteractionEnergy(
+            self.core.bond_interaction_energy_becke_with_grid(a, b, nrad, nsph)
+        )
+
+    def bond_interaction_energy_becke_decom(
+        self, a: int, b: int
+    ) -> InteractionDecomposition:
+        """两原子间的 Becke 键相互作用能按 σ/π/δ/φ 通道分解
+
+        Args:
+            a: 第一个原子索引
+            b: 第二个原子索引
+
+        Returns:
+            InteractionDecomposition: 通道分解结果
+        """
+        return InteractionDecomposition(
+            self.core.bond_interaction_energy_becke_decom(a, b)
+        )
+
+    def bond_interaction_energy_becke_decom_with_grid(
+        self, a: int, b: int, nrad: int, nsph: int
+    ) -> InteractionDecomposition:
+        """在给定未裁剪 Becke 网格下按 σ/π/δ/φ 通道分解 Becke 键相互作用能
+
+        Args:
+            a: 第一个原子索引
+            b: 第二个原子索引
+            nrad: 径向点数
+            nsph: 球面点数
+
+        Returns:
+            InteractionDecomposition: 通道分解结果
+        """
+        return InteractionDecomposition(
+            self.core.bond_interaction_energy_becke_decom_with_grid(a, b, nrad, nsph)
+        )

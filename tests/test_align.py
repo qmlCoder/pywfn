@@ -19,7 +19,7 @@ root = Path(__file__).parent.parent
 def test_version():
     assert isinstance(pywfn.rswfn_version(), str)
     assert pywfn.rswfn_version() == _core.utils.rswfn_version()
-    assert pywfn.rswfn_version() == "0.5.0"
+    assert pywfn.rswfn_version() == "0.6.1"
 
 
 def test_utils():
@@ -304,6 +304,19 @@ def test_bond_interaction_open_shell_050():
     energy = res.total()
     assert np.isfinite(energy)
     decom = cal.bond_interaction_energy_decom(0, 1)
+    assert np.isclose(decom.energy.total(), energy, atol=1e-6)
+    assert abs(decom.closure_error()) < 1e-6
+
+
+def test_bond_interaction_becke_061():
+    from pywfn.props.bondprop import energy as bond_energy
+
+    mole = Mole.from_file(f"{root}/moles/C6H6_N.fch")
+    cal = bond_energy.Calculator.with_func(mole, "b3lyp")
+    res = cal.bond_interaction_energy_becke_with_grid(0, 1, 24, 110)
+    energy = res.total()
+    assert np.isfinite(energy)
+    decom = cal.bond_interaction_energy_becke_decom_with_grid(0, 1, 24, 110)
     assert np.isclose(decom.energy.total(), energy, atol=1e-6)
     assert abs(decom.closure_error()) < 1e-6
 

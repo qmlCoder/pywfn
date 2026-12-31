@@ -4,16 +4,16 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 上游依赖 | `rswfn-api = "=0.5.0"`（`Cargo.toml`） |
-| pywfn 版本 | `1.0.26`（`pyproject.toml`） |
+| 上游依赖 | `rswfn-api = "=0.6.1"`（`Cargo.toml`） |
+| pywfn 版本 | `1.0.27`（`pyproject.toml`） |
 | 扩展模块 | `pywfn._core`（`module-name = "pywfn._core"`，`maturin` + `pyo3/abi3-py310`） |
 | 文档基准 | rswfn rustdoc 快照（`target/apialign/rswfn_api.json`） |
-| 本文快照时间 | 2026-12-26 |
+| 本文快照时间 | 2026-12-31 |
 
 ## 0. 三层结构与两条约定
 
 ```
-rswfn-api (Rust crate, 0.5.0)
+rswfn-api (Rust crate, 0.6.1)
   └── src_rs/*.rs            pyo3 绑定层：只做类型转换与转发
         └── _core.pyd        pywfn._core：maturin 构建出的扩展模块
               └── src_py/pywfn/*.py   最终使用的 Python 包：类型标注 + 中文文档字符串
@@ -446,3 +446,23 @@ ead_lines / shl_basis / shl_forms / parse_job 全部转出 |
 - `maturin develop` 构建成功；
 - `pytest tests -q` → 32 passed（新增开壳层键相互作用能冒烟测试）；
 - `diff_api.py` / `diff_methods.py` 与 0.4.0 时一致，仅既有预期项（沿用 6.3、7.3）。
+
+## 9. 1.0.27（rswfn-api 0.6.1）对齐变更
+
+### 9.1 依赖
+
+- `Cargo.toml`：`rswfn-api = "=0.5.0"` → `rswfn-api = "=0.6.1"`（含 musl 链接修复：
+  `rswfn-api/build.rs` 为 musl 目标补 `c2rust_shims.c`）。
+
+### 9.2 新增接口
+
+| 模块 | 变更 |
+| --- | --- |
+| `props.bondprop.energy.Calculator` | 新增 `bond_interaction_energy_becke`、`bond_interaction_energy_becke_with_grid`（参数 `a, b, nrad, nsph`）、`bond_interaction_energy_becke_decom`、`bond_interaction_energy_becke_decom_with_grid`（参数 `a, b, nrad, nsph`）。Becke 加权占据空间投影键相互作用能支持闭壳层、UHF/UKS 及高自旋共用轨道，默认 110 × 1454 未裁剪网格，通道分解按 σ/π/δ/φ 并闭合到总量 |
+
+### 9.3 本轮验证
+
+- `maturin develop` 构建成功；
+- `pytest tests -q` 全部通过（新增 `test_bond_interaction_becke_061` 冒烟测试）；
+- `rswfn_version()` 断言更新为 `0.6.1`；
+- `diff_api.py` / `diff_methods.py` 仅既有预期项（沿用 6.3、7.3）。
